@@ -1,0 +1,5 @@
+# 每行一条您日常高频使用的领域提示词（支持中英文混合）。
+# smart_launch.py 在执行 --profile 专家统计或开机极速预热时，会基于这些习惯提示词提前唤醒高频热门专家。
+请用 Python 设计并分析一个支持断点续传、线程安全、带状态统计的高性能网络引擎。
+请从底层硬件架构、内存带宽与并发锁优化的角度，详细推导系统性能瓶颈与解决方案。
+Explain CUDA pinned host memory, PCIe DMA transfers, and write clean modern C++20 synchronization primitives.

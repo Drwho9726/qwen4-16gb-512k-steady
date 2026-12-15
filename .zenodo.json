@@ -1,0 +1,19 @@
+{
+  "title": "qwen4-local-swarm-gateway: Single-16GB GPU Qwen4-35B-A3B Adaptive Launcher & Swarm Cache Gateway",
+  "description": "Zero-dependency Python adaptive launcher, 10 GiB heat+time-decay KV/response disk cache, and multi-slot Swarm agent gateway for running Qwen4-35B-A3B (200K context, multimodal vision/video) via llama.cpp on a single 16GB NVIDIA GPU.",
+  "upload_type": "software",
+  "license": "MIT",
+  "creators": [
+    {
+      "name": "Drwho9726"
+    }
+  ],
+  "keywords": [
+    "llama.cpp",
+    "MoE",
+    "Qwen4",
+    "KV cache",
+    "agent gateway",
+    "local LLM"
+  ]
+}

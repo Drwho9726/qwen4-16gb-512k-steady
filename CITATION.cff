@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use this software or tuning workflow, please cite this repository."
+title: "qwen4-local-swarm-gateway: Single-16GB GPU Qwen4-35B-A3B Adaptive Launcher & Swarm Cache Gateway"
+authors:
+  - family-names: "Drwho9726"
+version: 0.1.0
+date-released: 2026-12-15
+license: MIT
+repository-code: "https://github.com/Drwho9726/qwen4-local-swarm-gateway"
+keywords:
+  - llama.cpp
+  - MoE
+  - Qwen4
+  - KV cache
+  - agent gateway
+  - local LLM
