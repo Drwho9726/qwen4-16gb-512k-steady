@@ -1,0 +1,301 @@
+"""Production launcher for PolyStrata (strata-poly) + dealignai Qwen4-35B-A3B Q4_K_M.
+
+Key design guarantees (verified on reference 16GB NVIDIA GPU + 8-core CPU + 32GB RAM, Windows 11 CUDA 13.x):
+1. Uses relative ASCII paths with cwd=ROOT so Windows DirectFile (--ple-direct) never hits ANSI path errors
+   on non-ASCII workspace paths (e.g. paths containing CJK characters), reading the 14.31 GiB Q5_1 PLE table
+   straight from NVMe SSD.
+2. Uses lossless bit-exact --kv q8_0 --kv-block-cache 4096 at 200K context so ~6,300+/10,496 Q4_K_M experts stay
+   resident in 16GB VRAM (~95-97% chat hit rate) while keeping >=600 MiB real nvidia-smi free VRAM headroom.
+3. Exposes native OpenAI (/v1/chat/completions, /v1/responses), Anthropic (/v1/messages for Claude Code),
+   Web Monitor UI (http://127.0.0.1:8090), Radix prefix reuse, 10 GiB NVMe async disk conversation cache,
+   and CPU-offloaded vision (strata-vision.exe + mmproj-BF16.gguf, zero VRAM stolen from experts).
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+POLY_DIR = ROOT / "bin" / "polystrata"
+TERM_DIR = POLY_DIR / "terminal"
+EXE_POLY = POLY_DIR / "strata-poly.exe"
+EXE_VISION = POLY_DIR / "strata-vision.exe"
+PACK_DIR = POLY_DIR / "pack_dealignai_q4"
+TOK_DIR = PACK_DIR / "tokenizer"
+
+MODEL_REL = "models/dealignai-Qwen4-35B-A3B-Q4_K_M.gguf"
+MTP_REL = "models/dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf"
+MMPROJ_REL = "models/mmproj-Qwen4-35B-A3B-BF16.gguf"
+DRAFT_VOCAB_REL = "bin/polystrata/terminal/data/draft_vocab.bin"
+DEFAULT_PROFILE_SRC = POLY_DIR / "profiles" / "qwen4exp-40x256.prof"
+LIVE_PROFILE_REL = "logs/polystrata_expert_profile.prof"
+CFG_PATH = ROOT / "logs" / "polystrata_runtime.json"
+ENGINE_LOG = ROOT / "logs" / "polystrata_engine.log"
+CONV_DISK_REL = "cache/polystrata_disk"
+SHARED_PREFIX_REL = "cache/polystrata_shared"
+
+
+class MEMORYSTATUSEX(ctypes.Structure):
+    _fields_ = [
+        ("dwLength", ctypes.c_ulong),
+        ("dwMemoryLoad", ctypes.c_ulong),
+        ("ullTotalPhys", ctypes.c_ulonglong),
+        ("ullAvailPhys", ctypes.c_ulonglong),
+        ("ullTotalPageFile", ctypes.c_ulonglong),
+        ("ullAvailPageFile", ctypes.c_ulonglong),
+        ("ullTotalVirtual", ctypes.c_ulonglong),
+        ("ullAvailVirtual", ctypes.c_ulonglong),
+        ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+    ]
+
+
+def get_system_resources() -> dict:
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=memory.total,memory.used,memory.free", "--format=csv,noheader,nounits"],
+            text=True,
+        )
+        tot_v, used_v, free_v = [int(x.strip()) for x in out.strip().splitlines()[0].split(",")]
+    except Exception:
+        tot_v, used_v, free_v = 16380, 1200, 15180
+    ms = MEMORYSTATUSEX()
+    ms.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))
+    return {
+        "vram_total_mib": tot_v,
+        "vram_used_mib": used_v,
+        "vram_free_mib": free_v,
+        "ram_total_gib": round(ms.ullTotalPhys / (1024**3), 2),
+        "ram_avail_gib": round(ms.ullAvailPhys / (1024**3), 2),
+    }
+
+
+def ensure_tokenizer(model_path: Path) -> None:
+    if (TOK_DIR / "vocab.json").exists() and (TOK_DIR / "chat_template.jinja").exists():
+        return
+    print("[INIT] 首次运行：正在从 Q4_K_M 模型头提取 Qwen4 分词器与聊天模板...", flush=True)
+    PACK_DIR.mkdir(parents=True, exist_ok=True)
+    subprocess.check_call(
+        [sys.executable, str(TERM_DIR / "tools" / "strata_tokenizer.py"), "--gguf", str(model_path), "--out", str(PACK_DIR)],
+        cwd=str(ROOT),
+    )
+
+
+def ensure_profile() -> Path:
+    dst = ROOT / LIVE_PROFILE_REL
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if not dst.exists() and DEFAULT_PROFILE_SRC.exists():
+        shutil.copy2(DEFAULT_PROFILE_SRC, dst)
+    return dst
+
+
+def build_engine_args(
+    *,
+    ctx: int = 204800,
+    kv: str = "q8_0",
+    kv_block_cache: int = 4096,
+    vram_reserve_mib: int = 1088,
+    threads: int = 8,
+    conv_cache_mib: int = 2048,
+    disk_cache_gib: float = 10.0,
+    shared_prefix_mib: int = 1024,
+    parallel: int = 1,
+    ple_direct: bool = True,
+    has_mtp: bool = True,
+    has_draft_vocab: bool = True,
+) -> list[str]:
+    """Build strata-poly CLI arguments using pure ASCII relative paths."""
+    engine_args = [
+        "--model", MODEL_REL,
+        "--max-context", str(ctx),
+        "--kv", kv,
+        "--vram-pool",
+        "--vram-reserve-mib", str(vram_reserve_mib),
+        "--threads", str(threads),
+        "--expert-profile", LIVE_PROFILE_REL,
+    ]
+    if kv_block_cache > 0 and ctx > 32768:
+        engine_args.extend(["--kv-block-cache", str(kv_block_cache)])
+    if ple_direct:
+        engine_args.append("--ple-direct")
+    if has_mtp:
+        engine_args.extend(["--draft-model", MTP_REL])
+        if has_draft_vocab:
+            engine_args.extend(["--draft-vocab-file", DRAFT_VOCAB_REL])
+    else:
+        engine_args.append("--no-draft")
+    if conv_cache_mib > 0:
+        engine_args.extend([
+            "--conversation-cache-mib", str(conv_cache_mib),
+            "--conversation-cache-disk-dir", CONV_DISK_REL,
+            "--conversation-cache-disk-mib", str(int(disk_cache_gib * 1024)),
+        ])
+    if shared_prefix_mib > 0:
+        engine_args.extend([
+            "--shared-prefix-mib", str(shared_prefix_mib),
+            "--shared-prefix-dir", SHARED_PREFIX_REL,
+        ])
+    engine_args.append("--radix-prefix")
+    if parallel >= 2:
+        engine_args.extend(["--batch", str(parallel), "--batch-mtp", "auto"])
+    return engine_args
+
+
+def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
+
+    ap = argparse.ArgumentParser(description="PolyStrata + dealignai Qwen4-35B-A3B Q4_K_M production launcher")
+    ap.add_argument("--port", type=int, default=8090)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--ctx", type=int, default=204800, help="Context window (default 204800; e.g. 32768, 131072, 204800)")
+    ap.add_argument("--kv", default="q8_0", choices=["fp16", "q8_0", "q4_0", "nvfp4"])
+    ap.add_argument("--kv-block-cache", type=int, default=4096, help="Lossless host-KV VRAM block cache (0 disables for short ctx)")
+    ap.add_argument("--vram-reserve-mib", type=int, default=1088, help="VRAM reserved outside pool (keeps ~600+ MiB real nvidia-smi free)")
+    ap.add_argument("--threads", type=int, default=8, help="Physical CPU cores for non-VRAM experts (default: 8)")
+    ap.add_argument("--conv-cache-mib", type=int, default=2048, help="RAM budget for parked conversations (MiB)")
+    ap.add_argument("--disk-cache-gib", type=float, default=10.0, help="Async NVMe disk conversation cache limit (GiB)")
+    ap.add_argument("--shared-prefix-mib", type=int, default=1024, help="RAM budget for shared prefix cache (MiB)")
+    ap.add_argument("--ram-keep-gib", type=int, default=4, help="Host RAM safety floor kept free for Windows (GiB)")
+    ap.add_argument("--parallel", type=int, default=1, help="Concurrent slots (default 1 single-channel max speed)")
+    ap.add_argument("--vision", choices=["cpu", "gpu", "off"], default="cpu", help="Vision encoder placement (default cpu: zero VRAM loss)")
+    ap.add_argument("--no-mtp", action="store_true", help="Disable external MTP speculative drafter")
+    ap.add_argument("--no-ple-direct", action="store_true", help="Disable direct SSD PLE reader and fallback to mmap")
+    ap.add_argument("--dry-run", action="store_true", help="Print launch plan and exit without starting")
+    args = ap.parse_args()
+
+    model_abs = ROOT / MODEL_REL
+    mtp_abs = ROOT / MTP_REL
+    mmproj_abs = ROOT / MMPROJ_REL
+    draft_vocab_abs = ROOT / DRAFT_VOCAB_REL
+
+    if not EXE_POLY.exists():
+        print(f"[错误] 缺少 PolyStrata 推理引擎: {EXE_POLY}", flush=True)
+        print("       请先阅读 docs/DOWNLOADS.md 获取 PolyStrata Windows x64 CUDA 13 预编译包与 terminal/ 目录。", flush=True)
+        return 1
+    if not model_abs.exists():
+        print(f"[错误] 缺少主模型文件: {model_abs}", flush=True)
+        print("       请先运行 python scripts\\download_model.py 下载 dealignai Q4_K_M 模型（详见 docs/DOWNLOADS.md）。", flush=True)
+        return 1
+
+    res = get_system_resources()
+    ensure_tokenizer(model_abs)
+    ensure_profile()
+
+    conv_disk_abs = ROOT / CONV_DISK_REL
+    shared_dir_abs = ROOT / SHARED_PREFIX_REL
+    conv_disk_abs.mkdir(parents=True, exist_ok=True)
+    shared_dir_abs.mkdir(parents=True, exist_ok=True)
+    (ROOT / "logs").mkdir(parents=True, exist_ok=True)
+
+    has_mtp = mtp_abs.exists() and not args.no_mtp
+    has_vision = EXE_VISION.exists() and mmproj_abs.exists() and args.vision != "off"
+
+    engine_args = build_engine_args(
+        ctx=args.ctx,
+        kv=args.kv,
+        kv_block_cache=args.kv_block_cache,
+        vram_reserve_mib=args.vram_reserve_mib,
+        threads=max(1, args.threads),
+        conv_cache_mib=args.conv_cache_mib,
+        disk_cache_gib=args.disk_cache_gib,
+        shared_prefix_mib=args.shared_prefix_mib,
+        parallel=args.parallel,
+        ple_direct=not args.no_ple_direct,
+        has_mtp=has_mtp,
+        has_draft_vocab=draft_vocab_abs.exists(),
+    )
+
+    cfg: dict = {
+        "exe": str(EXE_POLY),
+        "args": engine_args,
+        "cwd": str(ROOT),
+        "tokenizer": str(TOK_DIR),
+        "model_name": "Qwen4-35B-A3B-Uncensored",
+        "aliases": [
+            "qwen4-35b-a3b-uncensored",
+            "qwen4-35b-a3b",
+            "Qwen4-35B-A3B-Heretic",
+            "dealignai-q4_k_m",
+        ],
+        "display_name": "Qwen4-35B-A3B DealignAI Q4_K_M (PolyStrata)",
+        "arch": "qwen4exp",
+        "log": str(ENGINE_LOG),
+        "port": args.port,
+        "host": args.host,
+        "anthropic_thinking": "on_request",
+        "effort_position": "end",
+        "api_monitor": True,
+        "sampling": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0.0,
+        },
+    }
+    if has_vision:
+        cfg["vision"] = {
+            "exe": str(EXE_VISION),
+            "mmproj": MMPROJ_REL,
+            "model": MODEL_REL,
+            "gpu": args.vision == "gpu",
+            "threads": max(1, args.threads),
+            "max_tokens": 2048,
+        }
+    if args.parallel >= 2:
+        cfg["parallel"] = args.parallel
+
+    print("=== PolyStrata + dealignai Qwen4-35B-A3B Q4_K_M 调度计划 ===")
+    print(f"  当前可用显存 / 内存 : {res['vram_free_mib']} MiB / {res['ram_avail_gib']} GiB (总内存 {res['ram_total_gib']} GiB)")
+    print(f"  推理引擎 / 底座模型 : PolyStrata v0.2.20-poly.16-rc.3 | {MODEL_REL} (34.88 GiB Q4_K_M)")
+    kv_desc = f"{args.kv} + 无损块缓存 {args.kv_block_cache}" if (args.kv_block_cache > 0 and args.ctx > 32768) else f"{args.kv} (全显存常驻)"
+    slot_desc = "单通道主力 (最高速)" if args.parallel <= 1 else f"{args.parallel} 槽并行 (--batch-mtp auto)"
+    print(f"  上下文 / KV / 并发  : {args.ctx} tokens / {kv_desc} | {slot_desc}")
+    print(f"  显存池与 PLE 策略   : --vram-pool --vram-reserve-mib {args.vram_reserve_mib} | PLE={'SSD 直读 (--ple-direct)' if not args.no_ple_direct else 'mmap'} | CPU 线程 {max(1, args.threads)}")
+    print(f"  投机解码 / 视觉能力 : MTP={'12-07 Q4_K_M + 106K EN+CJK 词表' if has_mtp else '关闭'} | 图像={'CPU (零显存占用)' if (has_vision and args.vision=='cpu') else ('GPU' if has_vision else '关闭')}")
+    print(f"  前缀与磁盘多级缓存  : Radix 前缀复用 + RAM 停放 {args.conv_cache_mib} MiB + 共享前缀 {args.shared_prefix_mib} MiB + NVMe 磁盘上限 {args.disk_cache_gib:.1f} GiB")
+    print(f"  对外接口 (无代理直连): http://{args.host}:{args.port} (OpenAI /v1 + Anthropic /v1/messages + 监控看板)")
+
+    if args.dry_run:
+        print("\n[DRY-RUN] Engine args:", " ".join(engine_args))
+        return 0
+
+    CFG_PATH.write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    env = os.environ.copy()
+    env["PYTHONPATH"] = str(TERM_DIR)
+    env["PYTHONIOENCODING"] = "utf-8"
+    env["STRATA_RAM_KEEP_GIB"] = str(args.ram_keep_gib)
+
+    cmd = [
+        sys.executable, "-m", "serve.server",
+        "--engine", "strata",
+        "--config", str(CFG_PATH),
+        "--host", args.host,
+        "--port", str(args.port),
+        "--no-api-key",
+        "--api-monitor",
+    ]
+    print(f"\n[LAUNCH] Starting PolyStrata server on http://{args.host}:{args.port} ...", flush=True)
+    proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env)
+
+    def _handle_sig(_sig, _frame):
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+
+    signal.signal(signal.SIGINT, _handle_sig)
+    signal.signal(signal.SIGTERM, _handle_sig)
+    return proc.wait()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

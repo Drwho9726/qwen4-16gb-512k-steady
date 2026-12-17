@@ -1,1 +1,12 @@
-# Runtime requires only the Python 3.11+ standard library (zero third-party pip packages).
+# Python packages required for Gen 3 PolyStrata server (bin/polystrata/terminal/serve/server.py)
+# and the Xet-safe resumable model downloader (scripts/download_model.py).
+# Note: The legacy llama.cpp cache gateway (scripts/cache_proxy.py + cache_manager.py)
+# still uses only the Python 3.11+ standard library.
+requests>=2.31
+numpy>=1.26
+jinja2>=3.1
+regex>=2023.0
+pyyaml>=6.0
+tqdm>=4.66
+pillow>=10.0
+psutil>=5.9

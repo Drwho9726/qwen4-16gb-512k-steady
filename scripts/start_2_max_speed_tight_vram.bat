@@ -16,8 +16,8 @@ if not defined PY_EXE (
     exit /b 1
 )
 
-echo [INFO] 启动方案 2：32K 满血高缓存冲速版 (-ncmoe 18, MoE Cache 3100 MiB + 10GB 磁盘命中缓存, 端口 8090)
-"%PY_EXE%" -u "%~dp0smart_launch.py" --ctx 32768 --parallel 1 --ncmoe 18 --cache-mib 3100 --cache-max-gib 10.0 --cache-ttl-hours 168 --cache-half-life-hours 24 %*
+echo [INFO] 启动方案 2：PolyStrata + dealignai Q4_K_M 32K 极速短上下文版 (全显存 KV + 极限专家槽, 端口 8090)
+"%PY_EXE%" -u "%~dp0launch_polystrata.py" --ctx 32768 --kv q8_0 --kv-block-cache 0 --vram-reserve-mib 960 --disk-cache-gib 10.0 %*
 if errorlevel 1 pause
 
 endlocal

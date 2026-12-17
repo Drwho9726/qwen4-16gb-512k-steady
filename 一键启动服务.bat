@@ -19,7 +19,7 @@ goto parse_args
 
 :args_done
 echo ====================================================================
-echo   Qwen4-35B-A3B 本地大模型服务 - 一键启动 (200K / 3槽蜂群 / 多模态)
+echo   Qwen4-35B-A3B DealignAI Q4_K_M - 一键启动 (PolyStrata / 200K / 多模态)
 echo ====================================================================
 
 set "PY_EXE="
@@ -46,28 +46,28 @@ if not errorlevel 1 (
     goto show_ready
 )
 
-if not exist "%ROOT%bin\llama.cpp\llama-server.exe" (
-    echo [错误] 缺少推理引擎: %ROOT%bin\llama.cpp\llama-server.exe
-    echo        请先阅读 docs\deployment-guide-zh.md 第 3 步，下载 llama.cpp Windows CUDA 压缩包并解压到 bin\llama.cpp\
+if not exist "%ROOT%bin\polystrata\strata-poly.exe" (
+    echo [错误] 缺少 PolyStrata 推理引擎: %ROOT%bin\polystrata\strata-poly.exe
+    echo        请先阅读 docs\DOWNLOADS.md，从 PolyStrata Releases 下载 Windows x64 CUDA 13 预编译包与 terminal\ 目录并解压到 bin\polystrata\
     if "%NO_PAUSE%"=="0" pause
     exit /b 1
 )
 
-if not exist "%ROOT%models\Qwen4-35B-A3B-Uncensored-HC-IQ3_S.gguf" (
-    echo [错误] 缺少主模型文件: %ROOT%models\Qwen4-35B-A3B-Uncensored-HC-IQ3_S.gguf
-    echo        请先双击 scripts\download_hc_iq3_s.bat 自动断点下载模型（约 21.8 GB）。
+if not exist "%ROOT%models\dealignai-Qwen4-35B-A3B-Q4_K_M.gguf" (
+    echo [错误] 缺少主模型文件: %ROOT%models\dealignai-Qwen4-35B-A3B-Q4_K_M.gguf
+    echo        请先运行 python scripts\download_model.py 下载 dealignai Q4_K_M 模型（直链与校验见 docs\DOWNLOADS.md）。
     if "%NO_PAUSE%"=="0" pause
     exit /b 1
 )
 
 if not exist "%ROOT%logs" mkdir "%ROOT%logs"
 
-echo [2/3] 正在后台启动全机自适应推理引擎与 10GB 缓存网关...
+echo [2/3] 正在后台启动 PolyStrata 全局专家槽引擎 (Q4_K_M + 无损 200K KV + SSD 直读 PLE)...
 set "PYTHONIOENCODING=utf-8"
-start "Qwen4-35B-A3B 本地大模型服务 (端口 8090)" /min "%PY_EXE%" -u "%ROOT%scripts\smart_launch.py" %EXTRA_ARGS%
+start "Qwen4-35B-A3B PolyStrata Q4_K_M (端口 8090)" /min "%PY_EXE%" -u "%ROOT%scripts\launch_polystrata.py" %EXTRA_ARGS%
 
-echo [3/3] 正在等待模型加载到显卡（首次通常需要 15~30 秒，请勿关闭）...
-"%PY_EXE%" "%ROOT%scripts\wait_health.py" --timeout 120
+echo [3/3] 正在等待 Q4_K_M 模型与热点专家加载到显卡（约 20~35 秒，请勿关闭）...
+"%PY_EXE%" "%ROOT%scripts\wait_health.py" --timeout 180
 if errorlevel 1 (
     if "%NO_PAUSE%"=="0" pause
     exit /b 1
@@ -78,11 +78,11 @@ echo.
 echo ====================================================================
 echo   [OK] 本地大模型服务已成功启动并就绪！
 echo.
-echo   网页聊天界面 : http://127.0.0.1:8090
-echo   缓存监控看板 : http://127.0.0.1:8090/cache/stats
-echo   Agent 接口   : http://127.0.0.1:8090/v1
-echo   模型 ID      : Qwen4-35B-A3B-Uncensored
-echo   API Key      : sk-local (任意非空字符串)
+echo   网页对话 / 监控 : http://127.0.0.1:8090
+echo   OpenAI 接口     : http://127.0.0.1:8090/v1
+echo   Anthropic 接口  : http://127.0.0.1:8090/v1/messages
+echo   模型 ID         : Qwen4-35B-A3B-Uncensored
+echo   API Key         : sk-local (任意非空字符串)
 echo ====================================================================
 "%PY_EXE%" "%ROOT%scripts\wait_health.py" --summary-only 2>nul
 nvidia-smi --query-gpu=name,memory.used,memory.free,memory.total --format=csv,noheader 2>nul

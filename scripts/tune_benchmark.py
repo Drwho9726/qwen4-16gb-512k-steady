@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_EXE = ROOT / "bin" / "llama.cpp" / "llama-server.exe"
-DEFAULT_MODEL = ROOT / "models" / "Qwen4-35B-A3B-Uncensored-HC-IQ3_S.gguf"
+DEFAULT_MODEL = ROOT / "models" / "Qwen4-35B-A3B-Heretic-SMX3_XL.gguf"
 DEFAULT_LOG_DIR = ROOT / "logs"
 DEFAULT_PORT = 18080
 LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))

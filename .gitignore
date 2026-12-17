@@ -7,8 +7,10 @@ models/*
 !models/.gitkeep
 
 # 2. 第三方可执行引擎与驱动库（CUDA 运行时受专有许可限制，FFmpeg 受 GPL/LGPL 许可约束）
+bin/polystrata/*
 bin/llama.cpp/*
 bin/ffmpeg/*
+!bin/polystrata/.gitkeep
 !bin/llama.cpp/.gitkeep
 !bin/ffmpeg/.gitkeep
 
@@ -19,6 +21,8 @@ cache/*
 # 4. 本机运行日志与个人热点轨迹（仅保留 logs/habit_prompts.txt 通用示例模板）
 logs/*.log
 logs/*.mct
+logs/*.prof
+logs/polystrata_runtime.json
 logs/expert_profile.json
 !logs/habit_prompts.txt
 

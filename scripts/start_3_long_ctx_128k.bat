@@ -16,8 +16,8 @@ if not defined PY_EXE (
     exit /b 1
 )
 
-echo [INFO] 启动方案 3：128K 3槽蜂群并行满血版 (-ncmoe 22, MoE Cache 1400 MiB + 10GB 磁盘命中缓存, 端口 8090)
-"%PY_EXE%" -u "%~dp0smart_launch.py" --ctx 131072 --parallel 3 --ncmoe 22 --cache-mib 1400 --cache-max-gib 10.0 --cache-ttl-hours 168 --cache-half-life-hours 24 %*
+echo [INFO] 启动方案 3：PolyStrata + dealignai Q4_K_M 128K 长文高速版 (无损 KV 块缓存 + SSD 直读 PLE, 端口 8090)
+"%PY_EXE%" -u "%~dp0launch_polystrata.py" --ctx 131072 --kv q8_0 --kv-block-cache 4096 --vram-reserve-mib 1088 --disk-cache-gib 10.0 %*
 if errorlevel 1 pause
 
 endlocal

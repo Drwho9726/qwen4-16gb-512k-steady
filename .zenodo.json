@@ -1,6 +1,6 @@
 {
-  "title": "qwen4-local-swarm-gateway: Single-16GB GPU Qwen4-35B-A3B Adaptive Launcher & Swarm Cache Gateway",
-  "description": "Zero-dependency Python adaptive launcher, 10 GiB heat+time-decay KV/response disk cache, and multi-slot Swarm agent gateway for running Qwen4-35B-A3B (200K context, multimodal vision/video) via llama.cpp on a single 16GB NVIDIA GPU.",
+  "title": "qwen4-local-swarm-gateway: Single-16GB GPU Qwen4-35B-A3B Q4_K_M PolyStrata Launcher & Swarm Cache Gateway",
+  "description": "Single-16GB NVIDIA GPU deployment infrastructure for Qwen4-35B-A3B Q4_K_M at 200K lossless context via PolyStrata (global per-expert VRAM pool, bit-exact host-KV block cache, direct NVMe PLE streaming, native OpenAI/Anthropic APIs, CPU-offloaded vision), plus a pure-Python llama.cpp Swarm caching gateway fallback.",
   "upload_type": "software",
   "license": "MIT",
   "creators": [
@@ -9,6 +9,7 @@
     }
   ],
   "keywords": [
+    "PolyStrata",
     "llama.cpp",
     "MoE",
     "Qwen4",

@@ -1,4 +1,4 @@
-# Pre-flight hardware, Python, port, and multimodal/Agent component check before launching Qwen4-35B-A3B
+# Pre-flight hardware, Python, port, and PolyStrata Q4_K_M runtime check
 $ErrorActionPreference = 'SilentlyContinue'
 $Root = Split-Path -Parent $PSScriptRoot
 
@@ -21,11 +21,11 @@ if ($pyExe) {
     Write-Warning "Python 3 not found! Install Python 3.11+ and check 'Add python.exe to PATH'."
 }
 
-Write-Host "`n=== 1. GPU VRAM Check ===" -ForegroundColor Cyan
+Write-Host "`n=== 1. GPU VRAM & CUDA Driver Check ===" -ForegroundColor Cyan
 if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
     nvidia-smi --query-gpu=name,memory.total,memory.used,memory.free,driver_version --format=csv,noheader
 } else {
-    Write-Warning "nvidia-smi not found! Ensure an NVIDIA GPU and latest Game Ready / Studio Driver are installed."
+    Write-Warning "nvidia-smi not found! Ensure an NVIDIA GPU and Driver >= 580 (CUDA 13.x) are installed."
 }
 
 Write-Host "`n=== 2. System RAM Check ===" -ForegroundColor Cyan
@@ -34,16 +34,18 @@ $totalRam = [math]::Round($os.TotalVisibleMemorySize / 1MB, 2)
 $freeRam = [math]::Round($os.FreePhysicalMemory / 1MB, 2)
 Write-Host ("Total RAM: {0} GiB | Free RAM: {1} GiB" -f $totalRam, $freeRam)
 if ($freeRam -lt 12) {
-    Write-Warning "Free RAM is below 12 GiB! Close heavy browser tabs/apps to avoid Windows pagefile swapping."
+    Write-Warning "Free RAM is below 12 GiB! Close heavy browser tabs/apps for best Q4_K_M headroom."
 }
 
-Write-Host "`n=== 3. Model, Vision & Video Runtime Files ===" -ForegroundColor Cyan
+Write-Host "`n=== 3. Active Production Runtime (PolyStrata + dealignai Q4_K_M) ===" -ForegroundColor Cyan
 $items = @(
-    @("llama-server.exe", (Join-Path $Root "bin\llama.cpp\llama-server.exe")),
-    @("ffmpeg.exe      ", (Join-Path $Root "bin\ffmpeg\ffmpeg.exe")),
-    @("ffprobe.exe     ", (Join-Path $Root "bin\ffmpeg\ffprobe.exe")),
-    @("HC-IQ3_S.gguf   ", (Join-Path $Root "models\Qwen4-35B-A3B-Uncensored-HC-IQ3_S.gguf")),
-    @("mmproj-F16.gguf ", (Join-Path $Root "models\mmproj-Qwen4-35B-A3B-Uncensored-F16.gguf"))
+    @("strata-poly.exe        ", (Join-Path $Root "bin\polystrata\strata-poly.exe")),
+    @("strata-vision.exe      ", (Join-Path $Root "bin\polystrata\strata-vision.exe")),
+    @("dealignai-Q4_K_M.gguf  ", (Join-Path $Root "models\dealignai-Qwen4-35B-A3B-Q4_K_M.gguf")),
+    @("dealignai-mtp-Q4.gguf  ", (Join-Path $Root "models\dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf")),
+    @("mmproj-BF16.gguf       ", (Join-Path $Root "models\mmproj-Qwen4-35B-A3B-BF16.gguf")),
+    @("llama-server (backup)  ", (Join-Path $Root "bin\llama.cpp\llama-server.exe")),
+    @("ffmpeg (optional)      ", (Join-Path $Root "bin\ffmpeg\ffmpeg.exe"))
 )
 foreach ($it in $items) {
     $label = $it[0]; $p = $it[1]
@@ -55,7 +57,7 @@ foreach ($it in $items) {
     }
 }
 
-Write-Host "`n=== 4. Port Status (8090 Gateway / 8091 Backend) ===" -ForegroundColor Cyan
+Write-Host "`n=== 4. Port Status (8090 Active Service / 8091 Legacy Backend) ===" -ForegroundColor Cyan
 foreach ($pt in @(8090, 8091)) {
     $conn = Get-NetTCPConnection -LocalPort $pt -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($conn) {

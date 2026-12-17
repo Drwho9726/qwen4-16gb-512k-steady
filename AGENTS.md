@@ -8,33 +8,34 @@
 
 ## 一、 这个项目是干什么的？（1 分钟速懂）
 
-本项目是一个**面向消费级 16GB 显卡的满血本地大模型 + Agent 蜂群推理网关**：
-* **底座模型**：去审查满血 35B MoE 模型 `heabsy/Qwen4-35B-A3B-Uncensored-GGUF` 的 **`HC-IQ3_S`**（`21.77 GiB`，每 Token 仅激活 3B 参数，内嵌 `blk.40` MTP-2 投机解码层，30 层 Gated DeltaNet 线性循环 + 10 层全注意力）。
-* **多模态能力**：原生支持**无损动态分辨率图像（`1024..4096` tokens）**与**视频输入（FFmpeg 2.0 fps，≤96 帧无损直通）**。
-* **核心架构**：双进程协同——底层 `llama-server.exe` 监听内部 `127.0.0.1:8091`（200K 共享统一 KV 池 + 3 槽蜂群连续批处理 + GPU/CPU 混合热门专家缓存），外层纯 Python 透明网关 `scripts\cache_proxy.py` 监听 **`127.0.0.1:8090`**，对外提供：
-  1. **兼容 OpenAI (`/v1/chat/completions`, `/v1/responses`) 与 Anthropic (`/v1/messages`, `/v1/messages/count_tokens`) 的 Agent 规范接口**（可直接接入 `DeepSeek Harness`、`Cursor`、`Claude Code`、`Cherry Studio` 等）；
-  2. **10 GiB 热度 × 时间衰减 NVMe 磁盘缓存 + 4 项零显存命中率增强**（全历史 `assistant` 边界回溯、持久化共享前缀根别名、模糊前缀分桶 LCP、MCP 工具列表全链路规范排序、同会话链式祖父回收）；
-  3. **百级蜂群突发防打崩保护**（TCP backlog 256 + 3 槽 GPU 硬上限 + 64 有界 FIFO 队列 + SSE 防超时心跳 + 超限标准 `HTTP 429 Retry-After` + 确定性同参请求 Single-Flight 合流）。
+本项目是一个**面向消费级 16GB 显卡的满血本地大模型与 Agent 推理基建**：
+* **底座模型（Gen 3 现役主力）**：去审查满血 35B MoE 模型 **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`** 的 **`Q4_K_M`**（`34.88 GiB`，中文 10 模型 Q4 总榜 #1 `73.62`、HarmBench-240 `0` 硬/`0` 软拒答、KL 仅 `0.0349`，免 LoRA）+ 12-07 独立 **`dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf`**（`1.21 GiB`，已无损去除末尾冗余维度 `1`）+ 无损 **`mmproj-Qwen4-35B-A3B-BF16.gguf`**（`0.84 GiB`）。
+* **核心架构**：主力由 **`PolyStrata v0.2.20-poly.16-rc.3`**（`bin\polystrata\strata-poly.exe` + `strata-vision.exe` + `terminal\serve\server.py`）直接监听 **`127.0.0.1:8090`**，由 [scripts/launch_polystrata.py](scripts/launch_polystrata.py) 启动：
+  1. **全局单专家槽池 + 无损 200K KV 块缓存 + SSD 直读 PLE**：在 16GB 显卡上以 `--kv q8_0 --kv-block-cache 4096 --vram-pool --vram-reserve-mib 1088 --ple-direct`（**务必保持 `cwd=ROOT` + 纯 ASCII 相对路径，防 Windows `DirectFile` 中文路径 `error 3`**）把 `6,318/10,496`（60%）全模型 Q4 专家装入显存，参考平台 200K 实测代码 **`89.6–99.0 tok/s`**、中文思考 **`74.4–93.2 tok/s`**、真实多轮聊天 **`74.2–80.4 tok/s`**（专家显存命中 `95.2%–97.0%`）、内存 **`12.40 GiB`**、余显存 **`759–877 MiB`**；
+  2. **原生 OpenAI (`/v1/chat/completions`, `/v1/responses`) + Anthropic (`/v1/messages`, 原生 Claude Code) + Web 监控 + CPU 无损视觉** + **Radix 前缀复用 + 10 GiB NVMe 异步磁盘会话缓存**；
+  3. 原 `llama.cpp` + `cache_proxy.py` + `FFmpeg` 完整保留作备用/回溯，全部三代模型演进、避坑名单与回溯步骤见 **[docs/model-evolution-archive-zh.md](docs/model-evolution-archive-zh.md)**。
 
 ### 必读项目文档地图（不要漏看！）
 | 文档 | 给谁看 | 内容 |
 | :--- | :--- | :--- |
-| **`AGENTS.md`** *(本文件)* / **`CLAUDE.md`** | **AI 编程助手** | 严格分步部署 SOP、不同显卡参数查表、**10 条绝对禁区红线** |
+| **`AGENTS.md`** *(本文件)* / **`CLAUDE.md`** | **AI 编程助手** | 严格分步部署 SOP、不同显卡参数查表、**12 条绝对禁区红线** |
 | **`README.md`** / **`README_EN.md`** | **人类 & AI 总览** | 项目目标、系统架构图、核心设计思路、目录与脚本清单 |
+| **`docs/DOWNLOADS.md`** | **所有初次部署者** | **全部外部大文件官方与国内镜像直链、字节数、SHA256 与校验命令** |
 | **`docs/deployment-guide-zh.md`** | **没有 AI 的人类用户** | 零术语图文步骤：查配置 → 装 Python → 下载文件 → 双击一键启停 → 接入客户端 → 排障 |
-| **`docs/dependency-replacement-guide-zh.md`** | **缺文件 / 链接失效 / 换模型时的 AI & 人类** | 协议边界、外部组件（模型/`mmproj`/`llama.cpp`/`FFmpeg`）自寻选型思路、优雅降级规则、**换文件/换模型精确改码位置清单**与源码自编译命令 |
-| **`docs/hardware-tuning-report-zh.md`** | **进阶调优参考** | 参考平台（RTX 4060 Ti 16GB + 9700X）全量 A/B 实测数据、各档上下文显存账本、被证伪的伪优化证据 |
-| **`docs/model-selection-notes-zh.md`** | **选型背景** | 为什么选 `heabsy` 仓库与 `HC-IQ3_S` 量化档位 |
+| **`docs/dependency-replacement-guide-zh.md`** | **缺文件 / 链接失效 / 换模型时的 AI & 人类** | 协议边界、外部组件（模型/`mmproj`/`PolyStrata`/`llama.cpp`/`FFmpeg`）自寻选型思路、优雅降级规则、**换文件/换模型精确改码位置清单**与源码自编译命令 |
+| **`docs/model-evolution-archive-zh.md`** | **人类 & AI 回溯必看** | 三代模型/引擎实测对照、中文拒答避坑名单（`heabsy`/`AtomicChat`/`DFlash2`）、SHA256 清单与一键回溯手册 |
+| **`docs/hardware-tuning-report-zh.md`** | **进阶调优参考** | 参考平台全量 A/B 实测数据、Gen 3 架构细则、各档上下文显存账本、被证伪的伪优化证据 |
+| **`docs/model-selection-notes-zh.md`** | **早期调研归档** | 2026-12-14 初期调研记录（已由 `docs/model-evolution-archive-zh.md` 替代） |
 | **`docs/SCOPE.md`** | **开源与隐私边界** | 仓库包含/不包含内容、隐私与许可红线 |
 
 ---
 
-## 二、 绝对不可触碰的 10 条工程红线（真机血泪教训）
+## 二、 绝对不可触碰的 12 条工程红线（实测血泪教训）
 
-> **⚠️ 警告：以下 10 条每一条都经过参考平台实测证伪/证实。无论你多确信“通常应该那样配”，都绝对不要违反！**
+> **⚠️ 警告：以下 12 条每一条都经过参考平台实测证伪/证实。无论你多确信“通常应该那样配”，都绝对不要违反！**
 
 1. **严禁把 `-lm none` 改成 `-lm mmap`**
-   * **原因**：Windows 下 `mmap` 配合 `llama_moe_cache` 会把整块 `21.77 GiB` 文件页拖进工作集，实测导致物理内存占用**多吃 `+5.73 GiB`**（`13.43 → 19.85 GiB`），且单流暴跌 `-19%`、预填充暴跌 `-30%`、3 槽蜂群暴跌 `-25%`。
+   * **原因**：Windows 下 `mmap` 配合 `llama_moe_cache` 会把整块模型文件页拖进工作集，实测导致物理内存占用**多吃 `+5.73 GiB`**（`13.43 → 19.85 GiB`），且单流暴跌 `-19%`、预填充暴跌 `-30%`、3 槽蜂群暴跌 `-25%`。
 2. **严禁添加 `--reasoning-budget` 或 `--no-reasoning-preserve`**
    * **原因**：本项目坚持满血完整思考链，绝不为了虚假“提速”截断深度思考；单次需要关闭思考由调用方按轮传 `reasoning_effort: "off"` 或 `enable_thinking: false`。
 3. **严禁开启硬绑核 `-C 0x5555 --cpu-strict 1` 或忙等 `--poll 100`**
@@ -48,15 +49,19 @@
 7. **严禁对 `kv_*.bin` 加 `zstd`/`gzip` 实时压缩**
    * **原因**：实测 `q8_0` KV + 浮点状态熵极高，`zstd L1` 压缩比仅 **`1.10×`**，纯浪费 `0.42s` 延迟和内存。
 8. **严禁使用端口 `8080` 或跳过代理绕过**
-   * **原因**：大量 Windows 用户的 Clash / 代理占 `8080`；本项目固定对外 **`8090`**、内部后端 **`8091`**。所有 Python 脚本请求 `127.0.0.1` 必须带 `urllib.request.ProxyHandler({})` 绕开系统代理。
+   * **原因**：大量 Windows 用户的 Clash / 代理占 `8080`；本项目固定对外 **`8090`**（备用 `llama.cpp` 内部后端 **`8091`**）。所有 Python 脚本请求 `127.0.0.1` 必须带 `urllib.request.ProxyHandler({})` 绕开系统代理。
 9. **严禁把任何 `.bat` 文件保存为 Linux `LF (\n)` 或带 `UTF-8 BOM`**
    * **原因**：Windows `cmd.exe` 解析 LF 批处理会出现标签跳转错乱，带 BOM 会让第一行 `@echo off` 报错。所有 `.bat` 必须为 **CRLF (`\r\n`) + UTF-8 无 BOM**。
 10. **严禁在 PowerShell 5.1 命令中使用 `&&` 或 `||`、或调用 Linux 命令（`grep`/`head`/`rm -rf`）**
     * **原因**：Windows 默认 PowerShell 5.1 不支持 `&&`；必须使用 `;` 配合 `$LASTEXITCODE` 检查，以及原生 PowerShell Cmdlet。
+11. **严禁向 `strata-poly.exe --ple-direct` 传入含中文或非 ASCII 字符的绝对路径（如 `<盘符>:\<中文目录>\...`）**
+    * **原因**：`strata-poly.exe` 的 Windows `DirectFile` 直读器底层走 ANSI `CreateFileA`，遇到 UTF-8 非 ASCII 路径会报 `error 3` 并静默退回 `mmap`，将 14.31 GiB PLE 表拖入内存引发 `host RAM pressure` 抖动。必须由 [scripts/launch_polystrata.py](scripts/launch_polystrata.py) 以 `cwd=ROOT` 传纯 ASCII 相对路径（如 `models/dealignai-Qwen4-35B-A3B-Q4_K_M.gguf`）。
+12. **严禁把未经维度归一化的原始 `dealignai-mtp` 直接喂给 `strata-poly.exe`**
+    * **原因**：上游 `dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf` 张量维度末尾带冗余 `1`（`[2048, 256, 1, 1]`），`strata-poly` 会拒载；必须经 [scripts/download_model.py](scripts/download_model.py) 内置的 `squeeze_mtp_header()` 无损去除尾部 `1`（权重区零字节改动）后再加载。
 
 ---
 
-## 三、 给 AI 的分步部署 SOP（严格按 1 → 6 顺序执行）
+## 三、 给 AI 的分步部署 SOP（Gen 3 主力：`PolyStrata` + `dealignai Q4_K_M`，严格按 1 → 6 执行）
 
 > **执行铁律**：每一步做完必须看“✅ 通过标准”，**不通过就按“❌ 失败处理”修复，绝对不要跳步！**
 
@@ -66,74 +71,77 @@
 powershell -ExecutionPolicy Bypass -File .\scripts\check_system.ps1
 ```
 * **✅ 通过标准**：
-  * `Python` 显示 `3.11` 或更高版本；
-  * `GPU VRAM` 识别到 NVIDIA 显卡（推荐 ≥ 16GB 显存）；
+  * `Python` 显示 `3.11` 或更高版本，已安装 `requirements.txt`（`numpy / jinja2 / regex / pyyaml / tqdm / requests / pillow / psutil`）；
+  * `GPU VRAM` 识别到 NVIDIA 显卡（推荐 ≥ 16GB 显存，驱动 ≥ 580 / CUDA 13.x）；
   * `Total RAM` 推荐 ≥ 32 GiB（当前空闲 ≥ 12 GiB）；
-  * `llama-server.exe`、`HC-IQ3_S.gguf`、`mmproj-F16.gguf`、`ffmpeg.exe`、`ffprobe.exe` 全部显示 `Ready`。
+  * `strata-poly.exe`、`strata-vision.exe`、`dealignai-Q4_K_M.gguf`、`dealignai-mtp-Q4.gguf`、`mmproj-BF16.gguf` 全部显示 `Ready`。
 * **❌ 失败处理**：
   * **缺 Python**：提醒用户安装 Python 3.11+（勾选 `Add python.exe to PATH`），切勿自行盲装冲突版本。
-  * **缺 `llama-server.exe`**：前往 `https://github.com/ggml-org/llama.cpp/releases` 下载最新 Windows x64 CUDA 预编译包（`llama-*-bin-win-cuda-*-x64.zip` 与对应 `cudart` DLL 压缩包），全部解压到 `bin\llama.cpp\`（确保 `bin\llama.cpp\llama-server.exe` 存在）。
-  * **缺 `ffmpeg.exe` / `ffprobe.exe`**：下载 Windows x64 `ffmpeg` 静态可执行文件（国内可用 `https://cdn.npmmirror.com/binaries/ffmpeg-static/b6.1.1/ffmpeg-win32-x64` 与 `ffprobe-win32-x64`），放到 `bin\ffmpeg\ffmpeg.exe` 与 `bin\ffmpeg\ffprobe.exe`（仅视频输入需要；缺省时文本和图片仍可正常运行）。
+  * **缺 Python 依赖**：运行 `python -m pip install -r requirements.txt`。
+  * **缺 `strata-poly.exe` / `terminal`**：按 [docs/DOWNLOADS.md](docs/DOWNLOADS.md) 从 `https://github.com/simplexai-labs/PolyStrata/releases`（已验证 `v0.2.20-poly.16-rc.3`）下载 Windows x64 CUDA 13 预编译包与源码包中的 `terminal/` 目录，解压到 `bin\polystrata\`。
   * **缺模型文件**：进入 Step 2。
-  * **⚠️ 若遇下载链接失效、协议受限或用户想换其他模型/引擎**：**必须立即阅读 `docs/dependency-replacement-guide-zh.md`**，按里面的选型思路、`inspect_gguf_header.py` 体积测算和精准改码位置表寻找平替并完成适配（`mmproj` 与 `ffmpeg` 缺失时均可优雅降级运行，切勿卡死）。
+  * **⚠️ 若遇下载链接失效、协议受限或想换备选模型/回溯 Gen 2**：**必须立即阅读 `docs/model-evolution-archive-zh.md` 与 `docs/dependency-replacement-guide-zh.md`**（严禁踩雷已淘汰的 `heabsy` / `AtomicChat` / `OpenUncensored` / `DFlash2`）。
 
-### Step 2：下载主模型与多模态视觉投影器（仅缺失时执行）
+### Step 2：下载主力 Q4_K_M 模型、12-07 MTP 与无损视觉投影器（仅缺失时执行）
 * 默认跟随系统代理（或手动指定 `--proxy http://127.0.0.1:<代理端口>`，例如 `7890`）：
   ```powershell
-  python .\scripts\download_model.py --workers 24 --with-mmproj --proxy system
+  python .\scripts\download_model.py --workers 16 --proxy system
   ```
 * 如果用户**没有代理**（国内直连镜像）：
   ```powershell
-  python .\scripts\download_model.py --workers 16 --with-mmproj --proxy none --mirror
+  python .\scripts\download_model.py --workers 16 --proxy none --mirror
   ```
+* 手动直链与 SHA256 见 [docs/DOWNLOADS.md](docs/DOWNLOADS.md)。
 * **✅ 通过标准**：
-  * `models\Qwen4-35B-A3B-Uncensored-HC-IQ3_S.gguf` 精确为 **`23,378,656,160` 字节**（`21.77 GiB`）；
-  * `models\mmproj-Qwen4-35B-A3B-Uncensored-F16.gguf` 精确为 **`899,283,648` 字节**（`857.62 MiB`）。
-* **❌ 失败处理**：脚本支持 8 MiB 分片断点续传，网络中断直接重跑同一命令即可续传，**严禁删除 `.part` 和 `.state.json` 重下**！
+  * `models\dealignai-Qwen4-35B-A3B-Q4_K_M.gguf` 精确为 **`37,449,203,072` 字节**（`34.88 GiB`，SHA256 `a7254fdeb94baa5f...`）；
+  * `models\dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf` 经自动去冗余维后为 **`1,300,971,424` 字节**（`1.21 GiB`）；
+  * `models\mmproj-Qwen4-35B-A3B-BF16.gguf` 精确为 **`902,822,208` 字节**（`0.84 GiB`，SHA256 `3b6819118ca85176...`）。
+* **❌ 失败处理**：脚本基于 `requests.Session`（兼容 HF Xet Storage）支持 16 MiB 分片断点续传，断网直接重跑即可，**严禁删除 `.part` 和 `.state.json` 重下**！
 
 ### Step 3：根据目标机器硬件确认启动参数（先 `--dry-run` 预演！）
 先运行零副作用的干跑计划检查：
 ```powershell
-python .\scripts\smart_launch.py --dry-run
+python .\scripts\launch_polystrata.py --dry-run
 ```
 对照目标机器硬件查表：
-| 目标机配置 | 推荐操作（`smart_launch.py` 大多数情况会自动算好） |
+| 目标机配置 | 推荐操作（`launch_polystrata.py` 默认即 16GB+32GB 最优解） |
 | :--- | :--- |
-| **16GB 显存 + 32GB 内存** *(默认参考配置)* | **无需改参数！** 直接用默认 `200K / -np 3 / -cram 2048 / -ctxcp 6 -cms 2048`（自适应 `13/40` GPU 层 + `1200–1400 MiB` 缓存） |
-| **24GB+ 显存（如 3090/4090）+ 32GB+ 内存** | `smart_launch.py` 会自动把更多层和 `mmproj` 放进 GPU；如需更高并发可加 `--parallel 4` |
-| **12GB 显存 + 32GB 内存** | 建议启动时加 `--ctx 131072 --parallel 2`（或 `--ctx 65536 --parallel 1`）防止显存余量过紧 |
-| **16GB 显存 + 16GB 内存** *(内存紧张)* | **警告**：35B `HC-IQ3_S` 需约 `13–15 GiB` 宿主机内存，16GB 内存会频繁换页卡顿；建议改用更小模型或加 `--parallel 1 --cram-mib 512 --mmproj-mode off` |
-| **CPU 物理核数不是 8 核** | 启动时传 `--threads <物理核数>`（不要填超线程逻辑核数，且保持 `--poll 0 --poll-batch 0`） |
+| **16GB 显存 + 32GB 内存** *(参考默认)* | **无需改参数！** 默认 `200K / --kv q8_0 --kv-block-cache 4096 --vram-pool --vram-reserve-mib 1088 --ple-direct`（`6,318/10,496` 专家进显存、参考平台余 `759–877 MiB` 显存、内存 `12.40 GiB`） |
+| **24GB+ 显存（如 3090/4090）+ 32GB+ 内存** | 可将 `--vision gpu` 打开，或 `--vram-reserve-mib 768` 让 90%+ Q4 专家驻留显存 |
+| **12GB 显存 + 32GB 内存** | 建议启动时加 `--ctx 131072 --vram-reserve-mib 896`（仍享受全局专家槽 + 无损 KV 块缓存 + SSD 直读 PLE） |
+| **8GB 显存 + 32GB 内存** | 建议加 `--ctx 131072 --vision off --vram-reserve-mib 640` |
+| **CPU 物理核数不是 8 核** | 启动时加 `--threads <物理核心数>`（不要填超线程逻辑核数） |
 
-* **✅ 通过标准**：`--dry-run` 正常打印调度计划且退出码为 `0`，预估剩余显存边距 ≥ `600 MiB`。
+* **✅ 通过标准**：`--dry-run` 正常打印调度计划且退出码为 `0`，确认模型路径为纯 ASCII 相对路径（`models/dealignai-...`）。
 
 ### Step 4：使用一键按钮启动服务
 ```powershell
 .\一键启动服务.bat --no-pause
 ```
-* **✅ 通过标准**：脚本在 15–40 秒内输出 `[OK] 本地大模型服务已成功启动并就绪！` 且退出码为 `0`。
+* **✅ 通过标准**：脚本在 20–35 秒内输出 `[OK] 本地大模型服务已成功启动并就绪！` 且退出码为 `0`。
 * **❌ 失败处理**：
-  1. 查看 `logs\llama_server_smart.log` 最后 50 行定位具体报错；
-  2. 若提示 `CUDA out of memory`，提醒用户关闭占用显存的游戏/浏览器硬件加速，或加参数 `.\一键启动服务.bat --no-pause --ctx 131072 --parallel 2`。
+  1. 查看 `logs\polystrata_engine.log` 最后 50 行定位具体报错；
+  2. 确认日志中出现 `PLE table read through the direct row reader`（说明真直读已生效）；
+  3. 若提示显存不足，提醒用户关闭占用显存的游戏/浏览器硬件加速，或加参数 `.\一键启动服务.bat --no-pause --ctx 131072`。
 
 ### Step 5：运行冒烟测试与接口自检（验证真正可用！）
 ```powershell
-python .\scripts\smoke_test.py --no-think --max-tokens 128
+python .\scripts\smoke_test.py --no-think --max-tokens 256
 ```
-并用 Python 确认 `/health`、`/v1/models`、`/cache/stats?format=json`、`/agent/config` 均返回 `200`：
+并用 Python 确认 `/health`、`/v1/models` 均正常返回：
 ```powershell
-python -c "import json, urllib.request; op = urllib.request.build_opener(urllib.request.ProxyHandler({})); print('HEALTH:', json.loads(op.open('http://127.0.0.1:8090/health', timeout=5).read())); print('MODELS:', [m['id'] for m in json.loads(op.open('http://127.0.0.1:8090/v1/models', timeout=5).read())['data']]); print('SWARM:', json.loads(op.open('http://127.0.0.1:8090/cache/stats?format=json', timeout=5).read())['swarm'])"
+python -c "import json, urllib.request; op = urllib.request.build_opener(urllib.request.ProxyHandler({})); print('HEALTH:', json.loads(op.open('http://127.0.0.1:8090/health', timeout=5).read())); print('MODELS:', [m['id'] for m in json.loads(op.open('http://127.0.0.1:8090/v1/models', timeout=5).read())['data']])"
 ```
 * **✅ 通过标准**：
-  * `smoke_test.py` 正常打印模型回复与 `Decode` 速度（16GB 卡通常 `60–75 tok/s`）；
-  * `HEALTH` 为 `{'status': 'ok'}`，`MODELS` 含 `'Qwen4-35B-A3B-Uncensored'`，`nvidia-smi` 空闲显存 ≥ `500 MiB`。
+  * `smoke_test.py` 正常打印回复与 `Decode` 速度（16GB 卡参考值 **`86–99 tok/s`**）；
+  * `HEALTH` 为 `{'status': 'ok', ...}`，`MODELS` 含 `'Qwen4-35B-A3B-Uncensored'`，`nvidia-smi` 空闲显存 ≥ `550 MiB`。
 
 ### Step 6：帮用户配置客户端 / 验证一键关闭
 * **告诉用户的接入参数**（直接发给用户即可）：
   * **OpenAI 兼容地址**：`http://127.0.0.1:8090/v1`（模型 ID：`Qwen4-35B-A3B-Uncensored`，API Key：`sk-local`）
-  * **Anthropic 兼容地址**：`http://127.0.0.1:8090`（模型 ID：`Qwen4-35B-A3B-Uncensored`）
+  * **Anthropic / Claude Code 兼容地址**：`http://127.0.0.1:8090`（接口 `/v1/messages`，原生兼容）
   * **上下文窗口 / 最大输出**：`204800`（200K）/ `65536`（64K，与输入共享 200K 总池）
-  * **网页对话 / 监控看板**：`http://127.0.0.1:8090` 与 `http://127.0.0.1:8090/cache/stats`
+  * **网页对话 & 实时监控看板**：`http://127.0.0.1:8090`（网页里的思考档位 `Max` 自动映射为 Qwen4 原生 `xhigh`）
 * **需要安全关闭服务时**（严禁盲目 `Stop-Process -Name python` 误杀用户其他程序！）：
   ```powershell
   .\一键关闭服务.bat --no-pause
@@ -143,8 +151,8 @@ python -c "import json, urllib.request; op = urllib.request.build_opener(urllib.
 
 ## 四、 修改代码后的必跑自检清单（面向维护本项目的 AI）
 
-如果你修改了 `scripts\cache_manager.py`、`scripts\cache_proxy.py` 或 `scripts\smart_launch.py`：
-1. 必须先语法编译并跑完单元测试：`python -m py_compile .\scripts\cache_manager.py .\scripts\cache_proxy.py .\scripts\smart_launch.py .\scripts\wait_health.py` 与 `python -m pytest -q`；
-2. 若改动任何 `.bat` 文件，必须确认是 **CRLF + UTF-8 无 BOM**（`pytest` 会自动核查）；
-3. 若本机已部署真实权重与引擎，重启服务必须用 `.\一键关闭服务.bat --no-pause` + `.\一键启动服务.bat --no-pause`，并至少跑通 `smoke_test.py` 且确认 `nvidia-smi` 剩余显存与 `Get-Process llama-server` 内存未出现异常暴涨；
-4. 同步更新 `README.md` 与 `docs/hardware-tuning-report-zh.md`，绝不让文档与实际代码漂移。
+如果你修改了 `scripts\launch_polystrata.py`、`scripts\wait_health.py`、`scripts\download_model.py` 或备用 `llama.cpp` 脚本：
+1. 必须先通过语法编译、Ruff 与单元测试：`python -m compileall -q scripts examples tests`、`ruff check .`、`python -m pytest -q`；
+2. 若改动任何 `.bat` 文件，必须确认是 **CRLF + UTF-8 无 BOM**（`tests/test_repo_hygiene.py` 自动核验）；
+3. 若本机已部署真实权重与引擎，重启服务必须用 `.\一键关闭服务.bat --no-pause` + `.\一键启动服务.bat --no-pause`，并跑通 `smoke_test.py`，核对 `logs\polystrata_engine.log` 中 `PLE table read through the direct row reader`、`nvidia-smi` 余显存 ≥ `550 MiB` 与 `Get-Process strata-poly` 内存无异常暴涨；
+4. 同步更新 `README.md`、`docs/DOWNLOADS.md`、`docs/model-evolution-archive-zh.md` 与 `docs/hardware-tuning-report-zh.md`，绝不让文档与实际代码漂移。

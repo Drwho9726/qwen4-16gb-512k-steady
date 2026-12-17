@@ -1,12 +1,12 @@
 [project]
 name = "qwen4-local-swarm-gateway"
-version = "0.1.0"
-description = "Adaptive launcher, 10 GiB heat+time-decay KV/response disk cache, and multi-slot Swarm agent gateway for Qwen4-35B-A3B on llama.cpp"
+version = "0.2.0"
+description = "Single-16GB GPU PolyStrata Q4_K_M launcher, direct NVMe PLE / lossless 200K KV infrastructure, and fallback llama.cpp Swarm caching gateway for Qwen4-35B-A3B"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Drwho9726" }]
-keywords = ["llama.cpp", "MoE", "Qwen4", "KV cache", "agent gateway", "local LLM"]
+keywords = ["PolyStrata", "llama.cpp", "MoE", "Qwen4", "KV cache", "agent gateway", "local LLM"]
 classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
@@ -14,7 +14,16 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-dependencies = []
+dependencies = [
+    "requests>=2.31",
+    "numpy>=1.26",
+    "jinja2>=3.1",
+    "regex>=2023.0",
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+    "pillow>=10.0",
+    "psutil>=5.9",
+]
 
 [project.optional-dependencies]
 dev = [

@@ -1,4 +1,4 @@
-"""Minimal zero-dependency client example for qwen4-local-swarm-gateway."""
+"""Minimal zero-dependency client example for qwen4-local-swarm-gateway (PolyStrata & legacy llama.cpp)."""
 from __future__ import annotations
 
 import argparse
@@ -34,17 +34,29 @@ def post_chat(base_url: str, prompt: str, max_tokens: int = 128) -> tuple[str, d
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Inspect local gateway status or run a sample completion")
-    ap.add_argument("--url", default="http://127.0.0.1:8090", help="Gateway base URL")
+    ap.add_argument("--url", default="http://127.0.0.1:8090", help="Service base URL")
     ap.add_argument("--chat", default="", help="Optional prompt to send to /v1/chat/completions")
     args = ap.parse_args()
     base = args.url.rstrip("/")
 
     health = get_json(f"{base}/health")
-    cfg = get_json(f"{base}/agent/config")
-    stats = get_json(f"{base}/cache/stats?format=json")
+    models = get_json(f"{base}/v1/models")
     print("Health:", health)
-    print("Model ID:", cfg.get("model_id"), "| Context:", cfg.get("context_window"))
-    print("Swarm:", stats.get("swarm"))
+    print("Models:", [m.get("id") for m in (models.get("data") or [])])
+
+    # PolyStrata exposes /props; legacy llama.cpp gateway exposes /agent/config and /cache/stats
+    try:
+        props = get_json(f"{base}/props", timeout=3.0)
+        dgs = props.get("default_generation_settings") or {}
+        print("PolyStrata Props: n_ctx=", dgs.get("n_ctx") or props.get("n_ctx"), "| slots=", props.get("total_slots"))
+    except Exception:
+        try:
+            cfg = get_json(f"{base}/agent/config", timeout=3.0)
+            stats = get_json(f"{base}/cache/stats?format=json", timeout=3.0)
+            print("Legacy Gateway Model:", cfg.get("model_id"), "| Context:", cfg.get("context_window"))
+            print("Swarm:", stats.get("swarm"))
+        except Exception:
+            pass
 
     if args.chat:
         x_cache, res = post_chat(base, args.chat)

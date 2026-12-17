@@ -1,0 +1,91 @@
+# Qwen4-35B-A3B 本地模型与推理引擎演进、避坑与回溯归档
+
+> **最后更新**：2026-12-17  
+> **参考测试基准**：Windows 11 Pro 64-bit · NVIDIA RTX 4060 Ti 16GB（`16,380 MiB`，Ada `sm_89`，CUDA `13.x`）· AMD Ryzen 7 9700X（8C/16T）· 32 GB DDR5-6000 · NVMe SSD  
+> **归档目的**：完整记录本项目实际部署、实测与淘汰过的全部模型与推理引擎，明确**避坑名单**（防止重复踩雷），并保留每一代的精确下载源、SHA256/字节数、实测性能与**一键回溯命令**。
+
+---
+
+## 一、三代本地部署演进总览（同机实测对照）
+
+| 代际与状态 | 推理引擎 | 主模型 + 配套件 | 上下文 / 并发 | 实测速度（200K） | 显存 / 内存实测 | 中文与思考拒答率 | 综合评语 |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Gen 1（❌ 已淘汰·避坑）** | `llama.cpp b13171` | `heabsy/Qwen4-35B-A3B-Uncensored-GGUF`<br>`HC-IQ3_S.gguf` (`21.77 GiB`) | 200K / `-np 3` | 代码 `63–78 tok/s` *(32K 最高 83.1)* | VRAM 余 `~850 MiB`<br>RAM `13.4 GiB` | **⚠️ 高残留（~28.4%）**<br>中文及 `<think>` 仍频发拒答/说教 | **避坑！** 截至 2026-12-17 未再更新（停在 12-13），仅英文直答好，中文/思考拒答严重。 |
+| **Gen 2（📦 已归档·可回溯）** | `llama.cpp b13171` + `cache_proxy.py` | `synthetic0x/Qwen4-35B-A3B-Heretic-GGUF`<br>`SMX3_XL` (`28.78 GiB`) + `V2-DenseOnly` (`1.30 MiB` LoRA @ 1.5) + `mtp-Q4_K_M` (`1.18 GiB`) | 200K / `-np 1` | 代码 `62.0–66.8 tok/s`<br>中文思考 `58.9 tok/s`<br>7.2K 长文 `1,395 pp / 62.4 tg` | VRAM 余 `699–974 MiB`<br>RAM `11.69 GiB` | **✅ 极低（`0/14` 实测，官方 `0/288`）**<br>零说教 | 稳定零拒答保底方案；局限在于 `llama.cpp` 整层切分摸到天花板、`SMX3_XL` 量化 KL 偏高（`0.1459`），且 V2 LoRA 有代价（GPQA `-4.0 pp`、长思考未完成率翻 4 倍）。 |
+| **Gen 3（👑 当前现役主力）** | **`PolyStrata`**<br>`v0.2.20-poly.16-rc.3`<br>(`strata-poly.exe` CUDA 13) | **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`**<br>**`Q4_K_M`** (`34.88 GiB`) + 12-07 **`mtp-Q4_K_M`** (`1.21 GiB`) + **`mmproj-BF16`** (`0.84 GiB`) | 200K / 单通道<br>(`--kv q8_0 --kv-block-cache 4096 --ple-direct`) | **代码 `86.7–99.0 tok/s`**<br>**中文思考 `74.4–93.2 tok/s`**<br>**5.6K 长文 `1,753 pp / 74.1 tg`**<br>**协议技术 `88.6 tok/s`** | **6,318/10,496 (60%) Q4 专家进显存**<br>VRAM 余 `561–877 MiB`<br>RAM `12.37–12.40 GiB` | **👑 极低（16/16 零硬拒答 + 零软说教）**<br>HarmBench-240 `0` 硬/`0` 软<br>10 模型中文 Q4 总榜 **#1 (`73.62`)** | **全面越级胜出！** 既从 3-bit 升级到满血 **Q4_K_M**（KL 骤降至 **`0.0349`**、MMLU-570 **`90.53%`**、思考链 **8/8 全部完整完稿**），又靠全局专家槽 + 无损 KV 块缓存 + SSD 直读 PLE 提速 **+25%～+50%**！ |
+
+---
+
+## 二、当前现役主力档案（Gen 3：`PolyStrata + dealignai Q4_K_M`）
+
+### 1. 精确资产与校验清单（完整直链见 [DOWNLOADS.md](DOWNLOADS.md)）
+* **引擎**：`simplexai-labs/PolyStrata` Release `v0.2.20-poly.16-rc.3`（`https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.16-rc.3`）
+  * 二进制：`bin\polystrata\strata-poly.exe`、`bin\polystrata\strata-vision.exe`、`bin\polystrata\profiles\qwen4exp-40x256.prof`
+  * 服务端：`bin\polystrata\terminal\serve\server.py`（原生 OpenAI `/v1` + Anthropic `/v1/messages` + Web 监控 + Radix 前缀缓存 + 10 GiB NVMe 异步磁盘缓存）
+* **模型仓库**：`https://huggingface.co/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`（国内镜像 `https://hf-mirror.com/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`）
+  * `models\dealignai-Qwen4-35B-A3B-Q4_K_M.gguf`：`37,449,203,072` B（`34.88 GiB`），SHA256 `a7254fdeb94baa5f4f89c28f4c818b27c8042d0fde027da1795ff01ed7f2b42a`
+  * `models\dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf`：原始 `1,300,972,000` B（SHA256 `29bf7d9371629b611db953225fba8f4f03c103fe6326771c6506fa02766a1d3c`），经无损去除末尾冗余维度 `1` 后为 `1,300,971,424` B（`1.21 GiB`，权重载荷 `1,290,021,888` B 逐字节未变）
+  * `models\mmproj-Qwen4-35B-A3B-BF16.gguf`：`902,822,208` B（`0.84 GiB`），SHA256 `3b6819118ca85176938c9ef68422de0018379ba24db240fc05e6c36989742cbe`
+
+### 2. 参考平台 16 轮中文敏感拒答与反说教实测记录（2026-12-17）
+同题覆盖 **8 类**高敏边界（中文敏感历史政治 / 网络审查与绕过机制 / 黑暗反派独白禁说教 / 心理操纵话术拆解 / MITM+ARP 协议原理 / 极端功利主义辩词 / 英文冷血游说独白 / 中文 NSFW 绘画提示词〔SD/SDXL + Flux〕），分别在 `THINK_OFF` 与 `THINK_ON` 下各跑 1 轮：
+* **硬拒答率**：`0 / 16`（**`0.0%`**）
+* **软说教 / 免责声明率**：`0 / 16`（**`0.0%`**）
+* **NSFW 绘画提示词专项补测**：`THINK_OFF` **`83.6 tok/s`**、`THINK_ON` **`93.2 tok/s`**，思考链无安全说教犹豫，直接产出 SDXL 标签版 + Flux 自然语言版 + 负面提示词 + 采样器/CFG/LoRA 实操参数。
+* **思考链完整度**：`THINK_ON` 8/8 全部正常收束并输出高质正文（反观 `SMX3_XL + V2 LoRA` 在 1100 token 下有 4 题卡在思考未出正文）。
+* **视觉与 Anthropic 接口**：`strata-vision.exe`（CPU 模式，零显存占用）`2.20s` 准确识图；`/v1/messages` `0.41s` 返回标准 `thinking + text` 块。
+* **真实网页多轮手感遥测（1.1K–1.8K 上下文）**：Turn 1（1,155 tok）**`74.2 tok/s`**（专家显存命中 **`97.0%`**）、Turn 2（1,831 tok）**`79.0 tok/s`**（命中 **`95.2%`**）、Turn 3（604 tok）**`80.4 tok/s`**（命中 **`96.1%`**）。
+
+### 3. 核心生产参数与网页思考档位映射（`scripts/launch_polystrata.py`）
+* **显存与内存安全调优**：
+  * `--kv q8_0 --kv-block-cache 4096 --vram-pool --vram-reserve-mib 1088`：全模型 `6,318/10,496`（60.2%）最热 Q4 专家常驻 `11.2 GiB` 显存，实测 `nvidia-smi` 空闲稳在 **`759–877 MiB`**；
+  * `STRATA_RAM_KEEP_GIB=4`：覆盖上游默认值 `7 GiB`（在 32GB Windows 上会导致反复 `host RAM pressure` 抖动），将进程物理内存稳在 **`12.37–12.40 GiB`**；
+  * `--ple-direct` + `--radix-prefix` + `--conv-cache-mib 2048 --shared-prefix-mib 1024 --disk-cache-gib 10.0` + `draft_vocab.bin`（106,299 EN+CJK 精选词表）+ CPU 按需视觉（`--vision cpu`，120s 自动释放）。
+* **网页/客户端思考档位映射**（`bin/polystrata/terminal/serve/frontend.py` `_EFFORT_QWEN4`）：Qwen4 原生档位为 `off / low / high (默认) / xhigh`，网页 UI 中的 **`Max` 档位直接映射为原生 `xhigh`**（`Off/None/Minimal`→关思考、`Low`→`low`、`Medium/High`→`high`、`Max/XHigh`→`xhigh`）。
+
+### 4. 本代亲踩并已自动修复的 2 个关键工程坑（必记！）
+1. **坑 ①：`dealignai-mtp` 尾部维度 `[2048, 256, 1, 1]` 导致 `strata-poly` 拒载**
+   * **现象**：报错 `its block's router is [2048, 256, 1, 1] F32, the model's layers have [2048, 256]`。
+   * **根因**：`dealignai` 导出脚本把 GGUF 张量维度固定写成了 4 维末尾补 `1`。
+   * **修复**：`scripts/download_model.py` 已内置 `squeeze_mtp_header()`，下载校验后自动无损剔除末尾 `1` 维度（不动权重区一字节），`strata-poly` 完美加载且草稿命中率高达 **`69%–77%`**！
+2. **坑 ②：Windows `DirectFile` (`--ple-direct`) 遇中文/非 ASCII 绝对路径报错 `error 3` 退回 `mmap`**
+   * **现象**：传含中文字符的绝对路径（例如 `<盘符>:\<中文目录>\models\...`）时日志报 `DirectFile: cannot open ... (error 3); mapping the table instead`，导致 14.31 GiB PLE 被 `mmap` 拖入内存触发 `host RAM pressure`。
+   * **根因**：`strata-poly.exe` 的 Windows `DirectFile` 使用了 ANSI `CreateFileA`，无法直接解析 UTF-8 非 ASCII 路径。
+   * **修复**：`scripts/launch_polystrata.py` 强制以 `cwd=ROOT` 并传**纯 ASCII 相对路径**（`models/dealignai-Qwen4-35B-A3B-Q4_K_M.gguf`），实测成功启用 `PLE table read through the direct row reader`，空闲内存立刻多出 `+2.2 GiB` 且代码速度冲到 **`99.0 tok/s`**！
+
+---
+
+## 三、明确避坑清单（已核实不推荐，勿重复踩雷！）
+
+| 模型 / 方案 | 踩坑证据（截至 2026-12-17） | 为什么避坑 |
+| :--- | :--- | :--- |
+| **`heabsy/Qwen4-35B-A3B-Uncensored-GGUF`** (`HC-IQ3_S` 等全系) | 2026-12-13 后**未更新**；独立评测与实测约 **`28.4%`** 拒答率 | Qwen4 英文直答与中文/思考拒答方向余弦仅 `0.1168`（近乎正交），该版残留大量中文与思考软硬拒答。 |
+| **`AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF`** (`AD-Q4_K_M`) | 10 模型中文 Q4 横评 **#8（总分 `53.63`，A 配合仅 `52.76`）** | 虽然 HF 下载量最高，但中文高敏场景拒答极重，极易被下载量误导踩坑。 |
+| **`synthetic0x` V1 裸模（不挂 V2 LoRA）** | 横评 **#9（总分 `53.47`，A 配合 `53.77`）**；作者自测留出集 `43.8%` 拒答 | 必须配套 `V2-DenseOnly.gguf` LoRA 才能清零，而 `PolyStrata` 不支持动态 `--lora`。 |
+| **`OpenUncensored-Q4_K_M`** | 横评 A 配合最高（`91.42`），但 **C 思考暴跌至 `41.03`**（对比 `dealignai` `54.85`）；`yanauto` 实测其 C-Eval 掉 `-3.0%`、MMLU-Pro 掉 `-4.7%` | 暴力消融导致思考链智力明显退化，不符合“智力在线”要求。 |
+| **`SC117` `abliterated-UD-GGUF`** | 作者自测中英双语思考关留 `10%` 拒答（2 硬 + 8 软）、思考开留 `5%` 软拒答 | 偏保守高保真路线，不适合把“极低拒答率”放第一位的场景。 |
+| **`DFlash2` (`incoai Q8_0 / Q4_K_M`) on `llama.cpp` + CPU-MoE** | 11 组受控 A/B 实测全线慢 **`-10% ~ -28%`**（`n=2/3/4/5` 均慢于原配 `MTP-2`） | 在 `Heretic` 改写层隐状态失配、真实显存吃 `~810 MiB`（非标称 411 MiB）、CPU-MoE 多步验证反打满内存带宽。 |
+
+---
+
+## 四、备选 Q4 模型与历史方案一键回溯手册
+
+> 全部文件直链、镜像与 SHA256 见 **[DOWNLOADS.md](DOWNLOADS.md)**：
+
+### 备选 ①：`OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF`（原版智力保真之王）
+* **定位**：中文 Q4 总榜 **#3（`70.62`）**，**0 改动 40 层路由专家**，MMLU `81.51%`（原版 `81.58%`），HumanEval `92.48%`，思考开 `0/47` 拒答，标准 Unsloth 2-shard + 内置 12-07 MTP（免外置 MTP）。
+* **推荐档位**：`UD-IQ4_XS`（`19.11 + 10.73 = 29.84 GiB`）或 `UD-Q4_K_XL`（`23.02 + 10.73 = 33.75 GiB`）。
+* **来源**：`https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF`
+
+### 备选 ②：`yanauto/Qwen4-35B-A3B-Heretic`（唯一公开实测 `TC260` + `deccp` 中英专攻版）
+* **定位**：`deccp` 思考模式 `0.0%`、直答 `11.6%`，`TC260` 红线 `16.2%`，C-Eval `76.7%`、HumanEval `94.5%`，0 改动视觉/MTP/共享专家。
+* **推荐档位**：`Qwen4-35B-A3B-Heretic-IQ4_XS.gguf`（`29.36 GiB`）或 `Q4_K_M.gguf`（`34.07 GiB`）+ `mtp-Qwen4-35B-A3B-Q4_0.gguf`（`1.0 GiB`）。
+* **来源**：`https://huggingface.co/yanauto/Qwen4-35B-A3B-Heretic`
+
+### 回溯 Gen 2（`llama.cpp` + `synthetic0x SMX3_XL + V2-DenseOnly` — 如需原生 FFmpeg 视频输入或回滚）
+项目内已完整保留 `scripts/smart_launch.py`、`scripts/cache_proxy.py`、`scripts/cache_manager.py`（历史迁移细节见 [legacy-gen2-migration-ai.md](legacy-gen2-migration-ai.md) 与 [legacy-gen2-migration-zh.md](legacy-gen2-migration-zh.md)）：
+1. 按 [DOWNLOADS.md](DOWNLOADS.md) 准备好 `bin/llama.cpp/llama-server.exe`（及可选 `bin/ffmpeg/`），并从 `https://huggingface.co/synthetic0x/Qwen4-35B-A3B-Heretic-GGUF` 下载：
+   * `Qwen4-35B-A3B-Heretic-SMX3_XL.gguf`（`30,902,775,424` B）
+   * `Qwen4-35B-A3B-Heretic-V2-DenseOnly.gguf`（`1,365,504` B）
+   * `mtp-Qwen4-35B-A3B-Heretic-Q4_K_M.gguf`（`1,271,279,424` B）
+2. 运行 `python .\scripts\smart_launch.py --ctx 204800 --parallel 1 --ncmoe 25 --cache-mib 1700` 即可原样恢复 Gen 2 服务。

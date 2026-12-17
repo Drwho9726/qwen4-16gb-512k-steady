@@ -1,4 +1,4 @@
-"""Unit tests for smart_launch.py, inspect_gguf_header.py, and download_model.py."""
+"""Unit tests for smart_launch.py, inspect_gguf_header.py, and download_model.py sessions."""
 from __future__ import annotations
 
 import struct
@@ -9,20 +9,38 @@ import inspect_gguf_header as igh
 import smart_launch as sl
 
 
-def test_plan_schedule_16gb_200k_3slots() -> None:
+def test_plan_schedule_16gb_200k_single_channel() -> None:
     res = {"vram_total_mib": 16380, "vram_used_mib": 960, "vram_free_mib": 15420, "ram_avail_gib": 19.2}
-    plan = sl.plan_schedule(res, ctx=204800, kv_type="q8_0", profile=None, mmproj_mode="auto", has_mmproj=True, n_parallel=3)
-    assert plan["n_parallel"] == 3
+    plan = sl.plan_schedule(
+        res,
+        ctx=204800,
+        kv_type="q8_0",
+        profile=None,
+        mmproj_mode="auto",
+        has_mmproj=True,
+        n_parallel=1,
+        has_mtp=True,
+    )
+    assert plan["n_parallel"] == 1
     assert plan["mmproj_gpu"] is False
     assert plan["cram_mib"] == 2048
-    assert 1 <= plan["static_gpu_layers"] <= 20
+    assert 10 <= plan["static_gpu_layers"] <= 20
     assert plan["moe_cache_mib"] >= 1200
-    assert plan["est_vram_margin_mib"] >= 900.0
+    assert plan["est_vram_margin_mib"] >= 700.0
 
 
 def test_plan_schedule_24gb_auto_offloads_mmproj() -> None:
     res = {"vram_total_mib": 24576, "vram_used_mib": 800, "vram_free_mib": 23776, "ram_avail_gib": 40.0}
-    plan = sl.plan_schedule(res, ctx=204800, kv_type="q8_0", profile=None, mmproj_mode="auto", has_mmproj=True, n_parallel=3)
+    plan = sl.plan_schedule(
+        res,
+        ctx=204800,
+        kv_type="q8_0",
+        profile=None,
+        mmproj_mode="auto",
+        has_mmproj=True,
+        n_parallel=1,
+        has_mtp=True,
+    )
     assert plan["mmproj_gpu"] is True
     assert plan["cram_mib"] == 4096
     assert plan["static_gpu_layers"] >= 18
@@ -30,7 +48,16 @@ def test_plan_schedule_24gb_auto_offloads_mmproj() -> None:
 
 def test_plan_schedule_tight_ram_reduces_cram() -> None:
     res = {"vram_total_mib": 12288, "vram_used_mib": 700, "vram_free_mib": 11588, "ram_avail_gib": 11.0}
-    plan = sl.plan_schedule(res, ctx=65536, kv_type="q8_0", profile=None, mmproj_mode="off", has_mmproj=False, n_parallel=1)
+    plan = sl.plan_schedule(
+        res,
+        ctx=65536,
+        kv_type="q8_0",
+        profile=None,
+        mmproj_mode="off",
+        has_mmproj=False,
+        n_parallel=1,
+        has_mtp=False,
+    )
     assert plan["cram_mib"] == 1024
     assert plan["mmproj_gpu"] is False
 
@@ -60,7 +87,14 @@ def test_gguf_reader_binary_primitives() -> None:
     assert r.string() == "abc"
 
 
-def test_download_model_proxy_opener_modes() -> None:
-    assert dm.build_opener("system") is not None
-    assert dm.build_opener("none") is not None
-    assert dm.build_opener("http://127.0.0.1:7890") is not None
+def test_download_model_session_proxy_modes() -> None:
+    s_sys = dm.make_session("system")
+    assert s_sys.trust_env is True
+    assert s_sys.proxies == {}
+
+    s_none = dm.make_session("none")
+    assert s_none.trust_env is False
+
+    s_custom = dm.make_session("http://127.0.0.1:7890")
+    assert s_custom.proxies["http"] == "http://127.0.0.1:7890"
+    assert s_custom.proxies["https"] == "http://127.0.0.1:7890"

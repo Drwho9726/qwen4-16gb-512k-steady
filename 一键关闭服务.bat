@@ -9,7 +9,7 @@ if /i "%~1"=="--no-pause" set "NO_PAUSE=1"
 echo ====================================================================
 echo   Qwen4-35B-A3B 本地大模型服务 - 一键安全关闭
 echo ====================================================================
-echo [1/2] 正在查找并停止本项目的网关与推理进程（不会误杀其他程序）...
+echo [1/2] 正在查找并停止本项目的 PolyStrata / 备用 llama.cpp 进程（不会误杀其他程序）...
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$root = '%ROOT%'.TrimEnd('\').ToLower(); " ^
@@ -17,13 +17,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "foreach ($pt in @(8090, 8091)) { " ^
   "  Get-NetTCPConnection -LocalPort $pt -State Listen -ErrorAction SilentlyContinue | ForEach-Object { " ^
   "    $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; " ^
-  "    if ($p -and $p.ProcessName -match '^(python|pythonw|llama-server)$') { [void]$pids.Add($p.Id) } " ^
+  "    if ($p -and $p.ProcessName -match '^(python|pythonw|llama-server|strata-poly)$') { [void]$pids.Add($p.Id) } " ^
   "  } " ^
   "}; " ^
   "Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | ForEach-Object { " ^
   "  $cmd = [string]$_.CommandLine; $exe = [string]$_.ExecutablePath; " ^
-  "  if ($_.Name -match '^(python|pythonw)\.exe$' -and ($cmd -match 'smart_launch\.py|cache_proxy\.py')) { [void]$pids.Add([int]$_.ProcessId) } " ^
-  "  if ($_.Name -eq 'llama-server.exe' -and ($exe.ToLower().StartsWith($root) -or $cmd -match '--port\s+8091')) { [void]$pids.Add([int]$_.ProcessId) } " ^
+  "  if ($_.Name -match '^(python|pythonw)\.exe$' -and ($cmd -match 'launch_polystrata\.py|serve\.server|smart_launch\.py|cache_proxy\.py')) { [void]$pids.Add([int]$_.ProcessId) } " ^
+  "  if ($_.Name -match '^(strata-poly|strata-vision|llama-server)\.exe$' -and ($exe.ToLower().StartsWith($root) -or $cmd -match '--port\s+809[01]')) { [void]$pids.Add([int]$_.ProcessId) } " ^
   "}; " ^
   "if ($pids.Count -eq 0) { Write-Host '      当前未发现运行中的本地大模型服务。' -ForegroundColor Yellow } else { " ^
   "  foreach ($id in $pids) { " ^

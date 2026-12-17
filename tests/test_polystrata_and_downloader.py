@@ -1,0 +1,175 @@
+"""Unit tests for Gen 3 launch_polystrata.py, download_model.squeeze_mtp_header(), and wait_health.py."""
+from __future__ import annotations
+
+import http.server
+import json
+import struct
+import threading
+from pathlib import Path
+
+import download_model as dm
+import launch_polystrata as lp
+import wait_health as wh
+
+
+def _build_synthetic_gguf(tensors: list[tuple[bytes, list[int], int, int]], payload: bytes, alignment: int = 32) -> bytes:
+    """Create a minimal valid GGUF v3 file with general.alignment KV + tensor descriptors + aligned payload."""
+    buf = bytearray(b"GGUF")
+    buf += struct.pack("<IQQ", 3, len(tensors), 1)
+    # 1 KV entry: general.alignment = alignment (uint32, type 4)
+    k = b"general.alignment"
+    buf += struct.pack("<Q", len(k)) + k + struct.pack("<II", 4, alignment)
+    for name, dims, ttype, off in tensors:
+        buf += struct.pack("<Q", len(name)) + name
+        buf += struct.pack("<I", len(dims))
+        buf += struct.pack(f"<{len(dims)}Q", *dims)
+        buf += struct.pack("<IQ", ttype, off)
+    buf += b"\x00" * ((-len(buf)) % alignment)
+    buf += payload
+    return bytes(buf)
+
+
+def _read_gguf_descriptors_and_payload(data: bytes) -> tuple[list[tuple[bytes, list[int], int, int]], bytes]:
+    pos = 4
+    _ver, n_t, n_kv = struct.unpack_from("<IQQ", data, pos)
+    pos += 20
+    alignment = 32
+    for _ in range(n_kv):
+        (klen,) = struct.unpack_from("<Q", data, pos)
+        pos += 8
+        key = data[pos : pos + klen]
+        pos += klen
+        (vt,) = struct.unpack_from("<I", data, pos)
+        pos += 4
+        if vt == 4:
+            (val,) = struct.unpack_from("<I", data, pos)
+            pos += 4
+            if key == b"general.alignment":
+                alignment = val
+        else:
+            raise AssertionError(f"Unexpected KV type {vt}")
+    tensors = []
+    for _ in range(n_t):
+        (nlen,) = struct.unpack_from("<Q", data, pos)
+        pos += 8
+        name = data[pos : pos + nlen]
+        pos += nlen
+        (nd,) = struct.unpack_from("<I", data, pos)
+        pos += 4
+        dims = list(struct.unpack_from(f"<{nd}Q", data, pos))
+        pos += 8 * nd
+        tt, off = struct.unpack_from("<IQ", data, pos)
+        pos += 12
+        tensors.append((name, dims, tt, off))
+    data_off = (pos + alignment - 1) // alignment * alignment
+    return tensors, data[data_off:]
+
+
+def test_polystrata_engine_args_enforce_pure_ascii_relative_paths() -> None:
+    args = lp.build_engine_args(ctx=204800, kv="q8_0", kv_block_cache=4096, parallel=1, ple_direct=True, has_mtp=True, has_draft_vocab=True)
+    path_flags = {
+        "--model",
+        "--expert-profile",
+        "--draft-model",
+        "--draft-vocab-file",
+        "--conversation-cache-disk-dir",
+        "--shared-prefix-dir",
+    }
+    seen_flags = set()
+    for i, tok in enumerate(args):
+        if tok in path_flags:
+            seen_flags.add(tok)
+            val = args[i + 1]
+            assert val.isascii(), f"Non-ASCII path passed for {tok}: {val!r}"
+            assert ":" not in val, f"Drive letter colon found in relative path for {tok}: {val!r}"
+            assert not val.startswith(("/", "\\")), f"Absolute path passed for {tok}: {val!r}"
+    assert seen_flags == path_flags
+    assert "--ple-direct" in args
+    assert "--kv-block-cache" in args
+    assert "--radix-prefix" in args
+    assert "--batch" not in args
+
+
+def test_polystrata_engine_args_short_ctx_and_parallel_and_no_mtp() -> None:
+    args = lp.build_engine_args(ctx=32768, kv_block_cache=4096, parallel=3, ple_direct=False, has_mtp=False)
+    assert "--kv-block-cache" not in args
+    assert "--ple-direct" not in args
+    assert "--no-draft" in args
+    assert "--draft-model" not in args
+    assert "--batch" in args
+    assert args[args.index("--batch") + 1] == "3"
+    assert "--batch-mtp" in args
+
+
+def test_squeeze_mtp_header_strips_trailing_ones_losslessly(work_dir: Path) -> None:
+    raw_payload = bytes(range(256)) * 4  # 1024 deterministic weight bytes
+    raw_gguf = _build_synthetic_gguf(
+        tensors=[
+            (b"blk.0.ffn_gate_inp.weight", [2048, 256, 1, 1], 0, 0),
+            (b"blk.0.attn_norm.weight", [2048], 0, 512),
+            (b"scalar.weight", [1], 0, 768),
+        ],
+        payload=raw_payload,
+    )
+    p = work_dir / "dealignai-mtp.gguf"
+    p.write_bytes(raw_gguf)
+
+    dm.squeeze_mtp_header(p)
+    after = p.read_bytes()
+    assert len(after) <= len(raw_gguf)
+
+    tensors, payload_after = _read_gguf_descriptors_and_payload(after)
+    assert tensors[0][1] == [2048, 256]
+    assert tensors[1][1] == [2048]
+    assert tensors[2][1] == [1]  # 1D tensor keeps its single dimension
+    assert payload_after == raw_payload  # Weight payload untouched bit-for-bit
+
+    # Idempotent on second run
+    dm.squeeze_mtp_header(p)
+    assert p.read_bytes() == after
+
+
+def test_wait_health_supports_polystrata_status_and_props() -> None:
+    state = {"ready": False}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format, *args):
+            return
+
+        def _send(self, obj: dict) -> None:
+            raw = json.dumps(obj).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            if self.path == "/health":
+                if state["ready"]:
+                    self._send({"status": "ok", "ready": True})
+                else:
+                    self._send({"status": "loading", "ready": False})
+            elif self.path == "/props":
+                self._send({"default_generation_settings": {"n_ctx": 204800}, "total_slots": 1, "modalities": {"vision": True}})
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+    class _Srv(http.server.ThreadingHTTPServer):
+        daemon_threads = True
+        allow_reuse_address = True
+
+    srv = _Srv(("127.0.0.1", 0), Handler)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    base = f"http://127.0.0.1:{port}"
+    try:
+        assert wh.is_healthy(base) is False
+        state["ready"] = True
+        assert wh.is_healthy(base) is True
+        wh.print_runtime_summary(base)
+    finally:
+        srv.shutdown()
+        srv.server_close()
