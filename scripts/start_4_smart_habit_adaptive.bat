@@ -16,7 +16,7 @@ if not defined PY_EXE (
     exit /b 1
 )
 
-echo [INFO] 启动方案 4：PolyStrata + dealignai Q4_K_M 自适应主力启动器 (默认 200K / 支持传参覆盖, 端口 8090)
+echo [INFO] 启动方案 4：PolyStrata + dealignai Q4_K_M 自适应主力启动器 (默认 512K NVFP4 KV / 支持传参覆盖, 端口 8090)
 "%PY_EXE%" -u "%~dp0launch_polystrata.py" %*
 if errorlevel 1 pause
 

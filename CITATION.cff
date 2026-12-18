@@ -1,17 +1,17 @@
 cff-version: 1.2.0
 message: "If you use this software or tuning workflow, please cite this repository."
-title: "qwen4-local-swarm-gateway: Single-16GB GPU Qwen4-35B-A3B Q4_K_M PolyStrata Launcher & Swarm Cache Gateway"
+title: "qwen4-16gb-512k-steady: Single-16GB GPU Steady 512K Full-VRAM NVFP4 KV Local Inference Stack for Qwen4-35B-A3B Q4_K_M"
 authors:
   - family-names: "Drwho9726"
-version: 0.2.0
-date-released: 2026-12-17
+version: 0.3.0
+date-released: 2026-12-18
 license: MIT
-repository-code: "https://github.com/Drwho9726/qwen4-local-swarm-gateway"
+repository-code: "https://github.com/Drwho9726/qwen4-16gb-512k-steady"
 keywords:
   - PolyStrata
-  - llama.cpp
-  - MoE
   - Qwen4
-  - KV cache
-  - agent gateway
+  - NVFP4
+  - 512K
+  - MoE
   - local LLM
+  - llama.cpp

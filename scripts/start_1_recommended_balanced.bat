@@ -16,8 +16,8 @@ if not defined PY_EXE (
     exit /b 1
 )
 
-echo [INFO] 启动方案 1：PolyStrata + dealignai Q4_K_M 200K 单通道主力版 (无损 KV 块缓存 + SSD 直读 PLE + 10GB 磁盘缓存, 端口 8090)
-"%PY_EXE%" -u "%~dp0launch_polystrata.py" --ctx 204800 --kv q8_0 --kv-block-cache 4096 --vram-reserve-mib 1088 --disk-cache-gib 10.0 %*
+echo [INFO] 启动方案 1：PolyStrata + dealignai Q4_K_M 512K 全显存 NVFP4 KV 主力版 (融合 QSA v3 + 异步PLE预取 + 10GB 磁盘缓存, 端口 8090)
+"%PY_EXE%" -u "%~dp0launch_polystrata.py" --ctx 524288 --kv nvfp4 --kv-block-cache 0 --vram-reserve-mib 832 --disk-cache-gib 10.0 %*
 if errorlevel 1 pause
 
 endlocal

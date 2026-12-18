@@ -45,6 +45,7 @@ def test_no_sensitive_local_paths_emails_or_tokens() -> None:
 
 
 def test_runtime_directories_exclude_large_or_private_artifacts() -> None:
+    assert not (REPO_ROOT / "backups").exists(), "Local backups/ directory must not exist in open-source repo"
     forbidden_exts = {".gguf", ".bin", ".exe", ".dll", ".log", ".mct", ".prof", ".safetensors"}
     for sub in ("models", "bin", "bin/polystrata", "bin/llama.cpp", "bin/ffmpeg", "cache", "logs"):
         d = REPO_ROOT / sub

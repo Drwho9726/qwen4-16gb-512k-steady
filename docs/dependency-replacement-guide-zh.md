@@ -10,7 +10,7 @@
 
 | 目录 / 文件 | 是否包含在开源仓库 | 原因 / 协议边界 | 缺失时如何处理 |
 | :--- | :---: | :--- | :--- |
-| `scripts\*.py`、`*.bat`、`*.md`、`tests\*`、`logs\habit_prompts.txt` | **包含（本项目核心资产）** | 本项目自研的 `PolyStrata` 生产启动器（ASCII 相对路径直读 `--ple-direct` + 200K 无损 KV 块缓存 + MTP 维度归一化下载器）、备用 `llama.cpp` 自适应调度与 10GB 蜂群缓存网关、一键启停脚本与实测档案 | 克隆仓库即完整拥有 |
+| `scripts\*.py`、`*.bat`、`*.md`、`tests\*`、`logs\habit_prompts.txt` | **包含（本项目核心资产）** | 本项目自研的 `PolyStrata` 生产启动器（ASCII 相对路径异步预取直读 `--ple-direct` + 512K 全显存 NVFP4 KV + 全 248K 草稿粗筛 + MTP 维度归一化下载器）、跨显卡调优指南、可选备用 `llama.cpp` 缓存网关、一键启停脚本与实测档案 | 克隆仓库即完整拥有 |
 | `models\*.gguf` *(主模型 + `mtp` + `mmproj`)* | **不包含** | 单文件 `0.84–35 GiB` 超 Git 限制，且需直接遵守上游模型许可，由使用者自行获取 | 见 [DOWNLOADS.md](DOWNLOADS.md) 与第二节 |
 | `bin\polystrata\*` *(`strata-poly.exe` / `strata-vision.exe` / `terminal/`)* | **不包含** | 第三方 CUDA 13 预编译二进制与运行时（`simplexai-labs/PolyStrata`），体积大且按显卡驱动架构区分 | 见 [DOWNLOADS.md](DOWNLOADS.md) 与第三节 |
 | `bin\llama.cpp\*` *(`llama-server.exe` + CUDA DLL，备用)* | **不包含** | NVIDIA `cudart`/`cublas` DLL 受专有再分发条款限制，且仅回溯 Gen 2 时需要 | 见第三节（可选：下载预编译包或 3 步源码自编译） |
@@ -35,9 +35,9 @@
 ### 2. 如果原仓库下架、无法访问，或你想换成更新/更适合你显卡的模型，怎么自己挑？
 按这 **4 条选型思路**去 Hugging Face / ModelScope / GGUF 社区搜索（例如搜 `Qwen` / `DeepSeek` / `GLM` / `MoE` `GGUF`）：
 
-1. **架构决定 16GB 卡能不能跑 200K + 高速**：
+1. **架构决定 16GB 卡能不能跑 512K + 稳速不掉速**：
    * 优先挑选 **稀疏 MoE（总参 20B–40B，每 Token 仅激活 2B–4B）** + **混合线性注意力 / Gated DeltaNet / MLA** 架构的模型；
-   * 搭配 `PolyStrata` 全局单专家槽池 + `--kv-block-cache 4096` + `--ple-direct` 后，即便 16GB 卡也能稳跑满血 **`Q4_K_M`（35 GB）+ 200K** 并达到 `74–99 tok/s`；若换成传统纯全注意力稠密模型，KV 会膨胀 3–5 倍，需调小 `--ctx`。
+   * 搭配 `PolyStrata` 全局单专家槽池 + `--kv nvfp4 --kv-block-cache 0` + 异步预取 `--ple-direct` 后，即便 16GB 卡也能稳跑满血 **`Q4_K_M`（35 GB）+ 512K** 并达到 0K `99–129 tok/s` / 488K `76–98 tok/s`；若换成传统纯全注意力稠密模型，KV 会膨胀 3–5 倍，需调小 `--ctx`。
 2. **去审查与智商保真判断标准**：
    * 务必查看**中文实测 + 思考模式（`<think>`）实测**（不要只看英文直答指标！Qwen4 英文直答与中文/思考拒答方向余弦仅 `0.1168`，近乎正交）；
    * 优先选择公开了 **HarmBench / 中文红队拒答率、KL 散度（推荐 ≤ 0.04）及 MMLU/代码保留率** 的免 LoRA 权重版本。

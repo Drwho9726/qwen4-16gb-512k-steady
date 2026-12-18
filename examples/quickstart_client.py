@@ -1,4 +1,4 @@
-"""Minimal zero-dependency client example for qwen4-local-swarm-gateway (PolyStrata & legacy llama.cpp)."""
+"""Minimal zero-dependency client example for qwen4-16gb-512k-steady (PolyStrata & legacy llama.cpp)."""
 from __future__ import annotations
 
 import argparse

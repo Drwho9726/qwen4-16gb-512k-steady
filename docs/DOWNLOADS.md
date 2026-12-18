@@ -22,7 +22,7 @@
 
 | 组件 | 放置目录 | 官方下载入口 | 说明 |
 | :--- | :--- | :--- | :--- |
-| **PolyStrata Releases** | `bin/polystrata/` | [GitHub Releases](https://github.com/simplexai-labs/PolyStrata/releases)<br>已验证版本：[v0.2.20-poly.16-rc.3](https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.16-rc.3) | 需驱动支持 **CUDA 13.x**（建议 NVIDIA Driver ≥ `580`）。<br>1. 下载 Windows x64 CUDA 13 预编译包，解压出 `strata-poly.exe`、`strata-vision.exe`、`profiles\qwen4exp-40x256.prof`、`BUILD.json` 到 `bin/polystrata/`；<br>2. 从同版本 Release 源码包提取 `terminal/` 目录（含 `serve/server.py`、`serve/frontend.py`、`tools/strata_tokenizer.py`、`data/draft_vocab.bin`）放到 `bin/polystrata/terminal/`。 |
+| **PolyStrata Releases** | `bin/polystrata/` | [GitHub Releases](https://github.com/simplexai-labs/PolyStrata/releases)<br>已验证版本：[v0.2.20-poly.16-rc.3](https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.16-rc.3) | NVIDIA 需驱动支持 **CUDA 13.x**（建议 Driver ≥ `580`；AMD RX 9000 请按 [amd-rx9000-tuning-guide-zh.md](amd-rx9000-tuning-guide-zh.md) 下载对应 ROCm/HIP 构建包）。<br>1. 下载 Windows x64 CUDA 13 预编译包，解压出 `strata-poly.exe`、`strata-vision.exe`、`profiles\qwen4exp-40x256.prof`、`BUILD.json` 到 `bin/polystrata/`；<br>2. 从同版本 Release 源码包提取 `terminal/` 目录（含 `serve/server.py`、`serve/frontend.py`、`tools/strata_tokenizer.py`、`data/draft_vocab.bin`）放到 `bin/polystrata/terminal/`。 |
 
 ### 2. 主力模型全套：`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`（放 `models/`，约 37 GB）
 
@@ -60,7 +60,7 @@
 
 ## 三、 备用 Gen 2 引擎、视频工具与归档模型（可选）
 
-仅当你希望使用备用 `llama.cpp` + `cache_proxy.py` 蜂群网关、需要原生 FFmpeg 视频抽帧，或需要回溯 Gen 2 时才需下载以下组件：
+仅当你希望使用可选备用 `llama.cpp` + `cache_proxy.py` 缓存网关、需要原生 FFmpeg 视频抽帧，或需要回溯 Gen 2 时才需下载以下组件：
 
 ### 1. 备用引擎与视频工具
 

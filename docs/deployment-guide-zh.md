@@ -1,7 +1,7 @@
 # 人类零基础部署指南（无需任何 AI，照着双击就能跑）
 
-> **适合人群**：电脑上**没有 AI 编程助手**，或者不想折腾复杂命令行，只想按步骤把这套 **Qwen4-35B-A3B 满血 Q4_K_M 零拒答 + 200K 无损长上下文 + 图像理解 + 原生 OpenAI/Anthropic** 本地大模型跑起来的普通用户。
-> **当前现役方案（Gen 3）**：`PolyStrata v0.2.20-poly.16-rc.3` 引擎 + `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`（`Q4_K_M` 满血 4-bit，中文 10 模型 Q4 榜第一、参考平台 16 轮中文/思考/NSFW 提示词 **`0/16` 拒答、`0/16` 说教**，16GB 卡参考实测 **`74–99 tok/s`**）。
+> **适合人群**：电脑上**没有 AI 编程助手**，或者不想折腾复杂命令行，只想按步骤把这套 **Qwen4-35B-A3B 满血 Q4_K_M 零拒答 + 512K 全段稳速不掉速长上下文 + 图像理解 + 原生 OpenAI/Anthropic** 本地大模型跑起来的普通用户。
+> **当前现役方案（Gen 3.3）**：`PolyStrata v0.2.20-poly.16-rc.3` 引擎 + `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`（`Q4_K_M` 满血 4-bit，中文 10 模型 Q4 榜第一、参考平台 16 轮中文/思考/NSFW 提示词 **`0/16` 拒答、`0/16` 说教**，16GB 卡短中对话 **`99–129 tok/s`**、488K 满载依然 **`76–98 tok/s`** 且跨 488K 严苛智力测试 `15/15` 满分）。
 > **操作难度**：只要会下载文件、解压压缩包、双击 `.bat` 文件就能完成！
 
 ---
@@ -13,7 +13,7 @@
 | 硬件项 | 推荐配置（开箱直接爽跑） | 最低门槛 | 怎么在任务管理器里看 |
 | :--- | :--- | :--- | :--- |
 | **显卡（GPU）** | **NVIDIA 显卡 16GB 显存及以上**（驱动 ≥ 580 / CUDA 13.x）<br>*(如 RTX 4060 Ti 16GB / 4070 Ti Super / 3090 / 4090 / 5070 Ti)* | NVIDIA 8GB–12GB 显存<br>*(启动时需降上下文，见第 6 步)* | 点左侧 `GPU` → 看下方 **“专用 GPU 内存”** |
-| **系统内存（RAM）** | **32 GB 及以上**（启动前建议关掉几十个闲置网页，留出 ≥14 GB 可用；实际占用约 `12.4 GB`） | 24 GB *(16 GB 会卡顿)* | 点左侧 `内存` → 看右上角总容量和下方 **“可用”** |
+| **系统内存（RAM）** | **32 GB 及以上**（启动前建议关掉闲置大网页，留出 ≥12 GB 可用；空载实际仅占约 `9.8–10.3 GB`） | 24 GB *(16 GB 会卡顿)* | 点左侧 `内存` → 看右上角总容量和下方 **“可用”** |
 | **硬盘剩余空间** | **≥ 55 GB** NVMe 固态硬盘（Q4 全套模型约 `37 GB` + `10 GB` 磁盘缓存 + 引擎） | 50 GB *(务必放固态硬盘，以发挥 `--ple-direct` 直读)* | 打开“此电脑”看本项目所在盘剩余空间 |
 
 > **提示**：如果你手头已经准备好了 `bin\polystrata\` 和 `models\` 里的外部文件，**直接跳到第 4 步双击根目录 `一键启动服务.bat` 就能用！**
@@ -60,7 +60,7 @@
 打开项目根目录，你会看到两个中文名字的按钮：
 
 ### 🟢 开启服务：双击 **`一键启动服务.bat`**
-1. 双击后会自动检查环境 → 后台拉起 `PolyStrata` 全局专家槽引擎（加载 `6,318/10,496` 最热 Q4 专家进显存、启用无损 200K KV 块缓存与 NVMe 直读 PLE + 10GB 磁盘缓存）→ 等待服务就绪（约 **20~35 秒**）。
+1. 双击后会自动检查环境 → 后台拉起 `PolyStrata` 全局专家槽引擎（加载 `6,373/10,496` 最热 Q4 专家进显存、启用 512K 全显存动态 NVFP4 KV 与异步预取 NVMe 直读 PLE + 10GB 磁盘缓存）→ 等待服务就绪（约 **20~35 秒**）。
 2. 看到下面这行提示就成功了：
    ```text
    ====================================================================
@@ -99,8 +99,8 @@
 | **API 地址 / Base URL** | OpenAI 填 **`http://127.0.0.1:8090/v1`**<br>Anthropic 填 **`http://127.0.0.1:8090`** | 注意 OpenAI 末尾带 `/v1`，Anthropic 不带 `/v1` |
 | **API 密钥 / API Key** | **`sk-local`** | 本地免鉴权，填任意非空字符即可 |
 | **模型 ID** | **`Qwen4-35B-A3B-Uncensored`** | 点客户端里的“获取可用模型”也能自动拉到 |
-| **上下文窗口** | **`204800`** *(或 `200K`)* | 200K 无损 `q8_0` 块缓存单通道独占，长文档与长对话稳跑不降速 |
-| **最大输出 Token 数** | **`65536`** *(或 `64K`)* | 与输入共享 200K 总窗口，绝不会因为输入长导致爆显存 |
+| **上下文窗口** | **`524288`** *(或 `512K`)* | 512K 全显存动态 NVFP4 KV 单通道独占，488K 满载依然 `1,759 pp/s` & `76–98 tok/s` 稳跑零内存压力 |
+| **最大输出 Token 数** | **`65536`** *(64K，保最大历史容量)* 或 **`131072`** *(128K，防 `Max/xhigh` 超长思考截断)* | 与输入共享 512K 总窗口，服务端默认 `fit_max_tokens=True` 自动贴合绝不爆显存（**不要填 256K**，否则 Agent 会提前触发 `/compact`） |
 | **输入类型** | 勾选 **文本 + 图片** | 视觉编码器由 CPU 按需启动（120 秒无图自动释放），不抢占主模型显存 |
 | **推理等级（思考强度）** | 开启开关；`low`→`low`、`medium/high`→`high`、`max/xhigh`→`xhigh` | 服务端已自动完成 `Off/Low/Medium/High/Max` 映射 |
 
@@ -108,16 +108,16 @@
 
 ## 第 6 步：想切换不同速度/显存模式怎么办？
 
-日常直接双击根目录的 **`一键启动服务.bat`** 就够了（200K 满血 Q4 单通道，16GB 卡参考实测代码 `89–99 tok/s`、中文思考 `74–93 tok/s`）。
+日常直接双击根目录的 **`一键启动服务.bat`** 就够了（512K 满血 Q4 单通道，16GB 卡参考实测空载内存仅 `9.8–10.3 GiB`，短中代码 `99–119 tok/s`，488K 满载仍稳跑 `76–98 tok/s`）。
 如果有特殊场景，也可以先双击 `一键关闭服务.bat`，再去 **`scripts\`** 文件夹里双击下面几个预设脚本：
 
 | 脚本文件 | 适合什么场景 | 特点 |
 | :--- | :--- | :--- |
-| 根目录 **`一键启动服务.bat`** *(推荐默认)* | 日常编码、中文深度思考、Claude Code / Agent、看图、200K 长文档 | `200K` + 无损 `--kv-block-cache 4096` + `--ple-direct` NVMe 直读 + `10 GB` 磁盘缓存（留 `759–877 MiB` 显存安全垫） |
-| `scripts\start_1_recommended_balanced.bat` | 与一键启动等价的 200K 单通道主力（前台终端可见实时日志） | `200K` + `--kv-block-cache 4096` + `--vram-reserve-mib 1088` |
-| `scripts\start_2_max_speed_tight_vram.bat` | **追求短中对话极限速度** | `32K` 上下文 + 全显存 KV（`--kv-block-cache 0`）+ `--vram-reserve-mib 960`，更多热专家驻留 GPU |
-| `scripts\start_3_long_ctx_128k.bat` | 128K 长文高速模式 | `128K` + `--kv-block-cache 4096` + `--vram-reserve-mib 1088` |
-| `scripts\start_4_smart_habit_adaptive.bat` | 命令行自定义传参入口 | 直接透传参数给 `launch_polystrata.py`（如 `--vision gpu`、`--threads 8`） |
+| 根目录 **`一键启动服务.bat`** *(推荐默认)* | 日常编码、中文深度思考、Claude Code / Agent、看图、512K 超长文档 | `512K` + 全显存动态 `nvfp4` KV（融合 QSA v3 核）+ 异步预取 PLE (`PLE_AHEAD` + `4M` 热行缓存) + 全 248K 无损草稿粗筛 (`--draft-screen`) + `10 GB` 磁盘缓存（488K 满载 **`76–98 tok/s`**、空载仅 `9.8 GiB` 内存） |
+| `scripts\start_1_recommended_balanced.bat` | 与一键启动等价的 512K 单通道主力（前台终端可见实时日志） | `512K` + `--kv nvfp4 --kv-block-cache 0` + `--vram-reserve-mib 832` |
+| `scripts\start_2_max_speed_tight_vram.bat` | **32K 短中对话无损极速版** | `32K` 上下文 + 全显存 `q8_0` KV + `--vram-reserve-mib 832` |
+| `scripts\start_3_long_ctx_128k.bat` | 128K 严格 `q8_0` 无损长文模式 | `128K` + `--kv q8_0 --kv-block-cache 4096` + `--vram-reserve-mib 832` |
+| `scripts\start_4_smart_habit_adaptive.bat` | 命令行自定义传参入口 | 直接透传参数给 `launch_polystrata.py`（如切回无损 256K `--ctx 262144 --kv q8_0 --kv-block-cache 4096`、`--vision gpu`） |
 | **8GB / 12GB 显卡用户** | 显存小于 16GB 时稳跑满血 Q4 | 在终端运行：`.\一键启动服务.bat --ctx 131072 --vram-reserve-mib 896`（8GB 卡可再加 `--vision off --vram-reserve-mib 640`） |
 
 ---
@@ -137,6 +137,6 @@
      ```powershell
      python .\scripts\smoke_test.py --no-think --max-tokens 256
      ```
-     能看到模型回复和实时 `Prefill` / `Decode (tok/s)` 速度（16GB 卡参考实测约 **`86–99 tok/s`**）！
+     能看到模型回复和实时 `Prefill` / `Decode (tok/s)` 速度（16GB 卡参考实测约 **`99–120 tok/s`**）！
 5. **想彻底清理 10GB 磁盘缓存腾空间**
    * 先双击 **`一键关闭服务.bat`**，然后直接删除 `cache\polystrata_disk\` 与 `cache\polystrata_shared\` 里的文件（保留 `cache\.gitkeep`），下次启动会自动重新建立干净缓存池（不会影响模型）。

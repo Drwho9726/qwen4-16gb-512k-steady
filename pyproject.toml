@@ -1,12 +1,12 @@
 [project]
-name = "qwen4-local-swarm-gateway"
-version = "0.2.0"
-description = "Single-16GB GPU PolyStrata Q4_K_M launcher, direct NVMe PLE / lossless 200K KV infrastructure, and fallback llama.cpp Swarm caching gateway for Qwen4-35B-A3B"
+name = "qwen4-16gb-512k-steady"
+version = "0.3.0"
+description = "Single-16GB consumer GPU PolyStrata Q4_K_M stack sustaining steady 512K full-VRAM NVFP4 KV inference for Qwen4-35B-A3B, with RX 9000 / RTX 50 tuning guides and optional llama.cpp fallback"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Drwho9726" }]
-keywords = ["PolyStrata", "llama.cpp", "MoE", "Qwen4", "KV cache", "agent gateway", "local LLM"]
+keywords = ["PolyStrata", "Qwen4", "NVFP4", "512K", "MoE", "local LLM", "llama.cpp"]
 classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
@@ -32,7 +32,7 @@ dev = [
 ]
 
 [project.urls]
-Repository = "https://github.com/Drwho9726/qwen4-local-swarm-gateway"
+Repository = "https://github.com/Drwho9726/qwen4-16gb-512k-steady"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

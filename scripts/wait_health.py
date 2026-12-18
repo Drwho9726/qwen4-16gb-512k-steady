@@ -37,14 +37,14 @@ def print_runtime_summary(url: str) -> None:
         with OPENER.open(f"{url}/props", timeout=4) as r:
             props = json.loads(r.read().decode("utf-8"))
         dgs = props.get("default_generation_settings") or {}
-        n_ctx = dgs.get("n_ctx") or props.get("n_ctx") or 204800
+        n_ctx = dgs.get("n_ctx") or props.get("n_ctx") or 524288
         total_slots = props.get("total_slots", 1)
         slot_str = "单通道主力" if int(total_slots or 1) <= 1 else f"{total_slots} 槽并行"
         mod = props.get("modalities") or {}
         has_vis = mod.get("vision", True)
         print(
             f"  实时规格     : PolyStrata Q4_K_M | 上下文 {n_ctx} | {slot_str} | "
-            f"无损 KV 块缓存 + SSD 直读 PLE | 图像={has_vis} | 原生 Anthropic/OpenAI",
+            f"全显存 NVFP4 KV + 异步 PLE 预取 + 全 248K 草稿粗筛 | 图像={has_vis} | 原生 Anthropic/OpenAI",
             flush=True,
         )
         return

@@ -8,12 +8,12 @@
 
 ## 一、 这个项目是干什么的？（1 分钟速懂）
 
-本项目是一个**面向消费级 16GB 显卡的满血本地大模型与 Agent 推理基建**：
-* **底座模型（Gen 3 现役主力）**：去审查满血 35B MoE 模型 **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`** 的 **`Q4_K_M`**（`34.88 GiB`，中文 10 模型 Q4 总榜 #1 `73.62`、HarmBench-240 `0` 硬/`0` 软拒答、KL 仅 `0.0349`，免 LoRA）+ 12-07 独立 **`dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf`**（`1.21 GiB`，已无损去除末尾冗余维度 `1`）+ 无损 **`mmproj-Qwen4-35B-A3B-BF16.gguf`**（`0.84 GiB`）。
+本项目是一个**面向消费级 16GB 显卡的 Qwen4-35B-A3B 满血 Q4_K_M · 512K 全段稳速不掉速本地推理与调优基建**：
+* **底座模型（Gen 3.3 现役主力）**：去审查满血 35B MoE 模型 **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`** 的 **`Q4_K_M`**（`34.88 GiB`，中文 10 模型 Q4 总榜 #1 `73.62`、HarmBench-240 `0` 硬/`0` 软拒答、KL 仅 `0.0349`，免 LoRA）+ 12-07 独立 **`dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf`**（`1.21 GiB`，已无损去除末尾冗余维度 `1`）+ 无损 **`mmproj-Qwen4-35B-A3B-BF16.gguf`**（`0.84 GiB`）。
 * **核心架构**：主力由 **`PolyStrata v0.2.20-poly.16-rc.3`**（`bin\polystrata\strata-poly.exe` + `strata-vision.exe` + `terminal\serve\server.py`）直接监听 **`127.0.0.1:8090`**，由 [scripts/launch_polystrata.py](scripts/launch_polystrata.py) 启动：
-  1. **全局单专家槽池 + 无损 200K KV 块缓存 + SSD 直读 PLE**：在 16GB 显卡上以 `--kv q8_0 --kv-block-cache 4096 --vram-pool --vram-reserve-mib 1088 --ple-direct`（**务必保持 `cwd=ROOT` + 纯 ASCII 相对路径，防 Windows `DirectFile` 中文路径 `error 3`**）把 `6,318/10,496`（60%）全模型 Q4 专家装入显存，参考平台 200K 实测代码 **`89.6–99.0 tok/s`**、中文思考 **`74.4–93.2 tok/s`**、真实多轮聊天 **`74.2–80.4 tok/s`**（专家显存命中 `95.2%–97.0%`）、内存 **`12.40 GiB`**、余显存 **`759–877 MiB`**；
+  1. **全局单专家槽池 + 512K 全显存 NVFP4 KV（融合 QSA v3 核）+ 异步预取直读 PLE + 全 248K 无损草稿粗筛**：在 16GB 显卡上以 `--ctx 524288 --kv nvfp4 --kv-block-cache 0 --vram-pool --vram-reserve-mib 832 --ple-direct --draft-screen --draft-cache-boost 4` + `STRATA_QWEN4_PLE_AHEAD=1` + `STRATA_PLE_CACHE_ROWS=4194304`（**务必保持 `cwd=ROOT` + 纯 ASCII 相对路径，防 Windows `DirectFile` 非 ASCII 路径 `error 3`**）把 `6,373/10,496`（60.7%）全模型 Q4 专家装入显存，参考平台 512K 实测短中代码 **`99.4–118.8 tok/s`**、中文思考 **`129.2 tok/s`**、488K 满载预填充 **`1,759 pp/s`** & 追问稳态 **`76.5–97.6 tok/s`**（跨 488K 15 项严苛智力满分）、空载内存仅 **`9.77–10.27 GiB`**（`0` 次内存压力）、余显存 **`782–910 MiB`**；
   2. **原生 OpenAI (`/v1/chat/completions`, `/v1/responses`) + Anthropic (`/v1/messages`, 原生 Claude Code) + Web 监控 + CPU 无损视觉** + **Radix 前缀复用 + 10 GiB NVMe 异步磁盘会话缓存**；
-  3. 原 `llama.cpp` + `cache_proxy.py` + `FFmpeg` 完整保留作备用/回溯，全部三代模型演进、避坑名单与回溯步骤见 **[docs/model-evolution-archive-zh.md](docs/model-evolution-archive-zh.md)**。
+  3. 原 `llama.cpp` + `cache_proxy.py` + `FFmpeg` 完整保留作可选备用/回溯，全部三代模型演进、避坑名单与回溯步骤见 **[docs/model-evolution-archive-zh.md](docs/model-evolution-archive-zh.md)**。
 
 ### 必读项目文档地图（不要漏看！）
 | 文档 | 给谁看 | 内容 |
@@ -24,7 +24,9 @@
 | **`docs/deployment-guide-zh.md`** | **没有 AI 的人类用户** | 零术语图文步骤：查配置 → 装 Python → 下载文件 → 双击一键启停 → 接入客户端 → 排障 |
 | **`docs/dependency-replacement-guide-zh.md`** | **缺文件 / 链接失效 / 换模型时的 AI & 人类** | 协议边界、外部组件（模型/`mmproj`/`PolyStrata`/`llama.cpp`/`FFmpeg`）自寻选型思路、优雅降级规则、**换文件/换模型精确改码位置清单**与源码自编译命令 |
 | **`docs/model-evolution-archive-zh.md`** | **人类 & AI 回溯必看** | 三代模型/引擎实测对照、中文拒答避坑名单（`heabsy`/`AtomicChat`/`DFlash2`）、SHA256 清单与一键回溯手册 |
-| **`docs/hardware-tuning-report-zh.md`** | **进阶调优参考** | 参考平台全量 A/B 实测数据、Gen 3 架构细则、各档上下文显存账本、被证伪的伪优化证据 |
+| **`docs/hardware-tuning-report-zh.md`** | **进阶调优参考** | 参考平台全量 A/B 实测数据、Gen 3.3 512K NVFP4 与 1M 压测、各档上下文显存账本、被证伪的伪优化证据 |
+| **`docs/amd-rx9000-tuning-guide-zh.md`** | **AMD RX 9000 系用户 & AI** | RDNA 4 (`gfx1200/gfx1201`) ROCm/HIP 架构差异、HIP `opt-in` 门铃/融合核清单、`q4_0/q8_0` KV 替代路线与受控 A/B 调试 SOP |
+| **`docs/nvidia-rtx50-tuning-guide-zh.md`** | **NVIDIA RTX 50 系用户 & AI** | Blackwell (`sm_120`) GDDR7/PCIe 5.0/原生 FP4 分档 Roofline、`LM_HEAD_SM120` / `DMTP` / 5090 32GB 全图模式与已证伪坑避雷 |
 | **`docs/model-selection-notes-zh.md`** | **早期调研归档** | 2026-12-14 初期调研记录（已由 `docs/model-evolution-archive-zh.md` 替代） |
 | **`docs/SCOPE.md`** | **开源与隐私边界** | 仓库包含/不包含内容、隐私与许可红线 |
 
@@ -106,8 +108,9 @@ python .\scripts\launch_polystrata.py --dry-run
 对照目标机器硬件查表：
 | 目标机配置 | 推荐操作（`launch_polystrata.py` 默认即 16GB+32GB 最优解） |
 | :--- | :--- |
-| **16GB 显存 + 32GB 内存** *(参考默认)* | **无需改参数！** 默认 `200K / --kv q8_0 --kv-block-cache 4096 --vram-pool --vram-reserve-mib 1088 --ple-direct`（`6,318/10,496` 专家进显存、参考平台余 `759–877 MiB` 显存、内存 `12.40 GiB`） |
-| **24GB+ 显存（如 3090/4090）+ 32GB+ 内存** | 可将 `--vision gpu` 打开，或 `--vram-reserve-mib 768` 让 90%+ Q4 专家驻留显存 |
+| **16GB 显存 + 32GB 内存** *(参考默认)* | **无需改参数！** 默认 `512K (524288) / --kv nvfp4 --kv-block-cache 0 --vram-pool --vram-reserve-mib 832 --ple-direct --draft-screen --draft-cache-boost 4` + `STRATA_QWEN4_PLE_AHEAD=1` + `4M` 热行缓存（`6,373/10,496` 专家进显存、参考平台空载内存仅 **`9.77–10.27 GiB`**、余 `782–910 MiB` 显存，488K 满载稳跑 `76–98 tok/s` 且 0 内存压力；如需切回严格 `q8_0` 无损 KV 可加 `--ctx 262144 --kv q8_0 --kv-block-cache 4096`） |
+| **24GB+ 显存（如 3090/4090/5090）+ 32GB+ 内存** | 可将 `--vision gpu` 打开，或 `--vram-reserve-mib 768` 让 90%–100% Q4 专家驻留显存（RTX 50 系详见 [docs/nvidia-rtx50-tuning-guide-zh.md](docs/nvidia-rtx50-tuning-guide-zh.md)） |
+| **AMD RX 9000 系（RDNA 4）** | **严禁直接套用 `--kv nvfp4`**！请先阅读 [docs/amd-rx9000-tuning-guide-zh.md](docs/amd-rx9000-tuning-guide-zh.md) 换用 ROCm/HIP 引擎与 `q4_0` / `q8_0` KV |
 | **12GB 显存 + 32GB 内存** | 建议启动时加 `--ctx 131072 --vram-reserve-mib 896`（仍享受全局专家槽 + 无损 KV 块缓存 + SSD 直读 PLE） |
 | **8GB 显存 + 32GB 内存** | 建议加 `--ctx 131072 --vision off --vram-reserve-mib 640` |
 | **CPU 物理核数不是 8 核** | 启动时加 `--threads <物理核心数>`（不要填超线程逻辑核数） |
@@ -133,14 +136,14 @@ python .\scripts\smoke_test.py --no-think --max-tokens 256
 python -c "import json, urllib.request; op = urllib.request.build_opener(urllib.request.ProxyHandler({})); print('HEALTH:', json.loads(op.open('http://127.0.0.1:8090/health', timeout=5).read())); print('MODELS:', [m['id'] for m in json.loads(op.open('http://127.0.0.1:8090/v1/models', timeout=5).read())['data']])"
 ```
 * **✅ 通过标准**：
-  * `smoke_test.py` 正常打印回复与 `Decode` 速度（16GB 卡参考值 **`86–99 tok/s`**）；
+  * `smoke_test.py` 正常打印回复与 `Decode` 速度（16GB 卡参考值 **`99–120 tok/s`**）；
   * `HEALTH` 为 `{'status': 'ok', ...}`，`MODELS` 含 `'Qwen4-35B-A3B-Uncensored'`，`nvidia-smi` 空闲显存 ≥ `550 MiB`。
 
 ### Step 6：帮用户配置客户端 / 验证一键关闭
 * **告诉用户的接入参数**（直接发给用户即可）：
   * **OpenAI 兼容地址**：`http://127.0.0.1:8090/v1`（模型 ID：`Qwen4-35B-A3B-Uncensored`，API Key：`sk-local`）
   * **Anthropic / Claude Code 兼容地址**：`http://127.0.0.1:8090`（接口 `/v1/messages`，原生兼容）
-  * **上下文窗口 / 最大输出**：`204800`（200K）/ `65536`（64K，与输入共享 200K 总池）
+  * **上下文窗口 / 最大输出**：`524288`（512K）/ `65536`（保最大压缩余量）或 `131072`（防 `xhigh` 超长思考被截断，与输入共享 512K 总池）
   * **网页对话 & 实时监控看板**：`http://127.0.0.1:8090`（网页里的思考档位 `Max` 自动映射为 Qwen4 原生 `xhigh`）
 * **需要安全关闭服务时**（严禁盲目 `Stop-Process -Name python` 误杀用户其他程序！）：
   ```powershell

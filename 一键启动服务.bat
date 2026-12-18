@@ -19,7 +19,7 @@ goto parse_args
 
 :args_done
 echo ====================================================================
-echo   Qwen4-35B-A3B DealignAI Q4_K_M - 一键启动 (PolyStrata / 200K / 多模态)
+echo   Qwen4-35B-A3B DealignAI Q4_K_M - 一键启动 (PolyStrata / 512K / NVFP4 KV / 多模态)
 echo ====================================================================
 
 set "PY_EXE="
@@ -62,7 +62,7 @@ if not exist "%ROOT%models\dealignai-Qwen4-35B-A3B-Q4_K_M.gguf" (
 
 if not exist "%ROOT%logs" mkdir "%ROOT%logs"
 
-echo [2/3] 正在后台启动 PolyStrata 全局专家槽引擎 (Q4_K_M + 无损 200K KV + SSD 直读 PLE)...
+echo [2/3] 正在后台启动 PolyStrata 全局专家槽引擎 (Q4_K_M + 512K 全显存 NVFP4 KV + 异步 PLE 预取)...
 set "PYTHONIOENCODING=utf-8"
 start "Qwen4-35B-A3B PolyStrata Q4_K_M (端口 8090)" /min "%PY_EXE%" -u "%ROOT%scripts\launch_polystrata.py" %EXTRA_ARGS%
 

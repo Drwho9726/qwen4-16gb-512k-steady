@@ -2,6 +2,20 @@
 
 所有重要变更记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- **Gen 3.3 512K 全段稳速不掉速架构**：`scripts/launch_polystrata.py` 默认升级为 **`--ctx 524288 --kv nvfp4 --kv-block-cache 0 --vram-reserve-mib 832`**（原生未旋转 `NVFP4-G16` 压缩 512K KV `47.1%` 至 `~2.6 GiB`、取消 5.3 GiB 锁页内存镜像、全程启用融合 `STRATA_QSA_V3` Tensor Core 核，488K 满载末端依然 **`76.5–97.6 tok/s`**、空载内存降至 **`9.77–10.27 GiB`** 且跨 488K 严苛智力测试 `15/15` 满分）。
+- **Windows 异步 PLE 预取与全 248K 无损草稿粗筛**：默认启用 `STRATA_QWEN4_PLE_AHEAD=1` + `STRATA_PLE_CACHE_ROWS=4194304`（~400 MB 热行缓存，比特级零漂移 `+8.4%`）及 `--draft-screen --draft-cache-boost 4`（支持 `--draft-mode screen|vocab|none`、`--ple-cache-rows`、`--no-ple-ahead`）。
+- **新增 2 份跨显卡专属优化指南**：`docs/amd-rx9000-tuning-guide-zh.md`（AMD RDNA 4 `gfx1200/gfx1201` ROCm/HIP 适配、HIP `opt-in` 门铃/融合核清单与 `q4_0/q8_0` KV 路线）与 `docs/nvidia-rtx50-tuning-guide-zh.md`（NVIDIA Blackwell `sm_120` 分档 Roofline、`LM_HEAD_SM120` / `--hc-fp8` / DMTP / 5090 32GB 全图与 1M 满血配置）。
+- **增强单元测试与仓库卫生防护**：`scripts/launch_polystrata.py` 抽离可测 `build_launch_env()`，`tests/test_polystrata_and_downloader.py` 新增 512K NVFP4 / `PLE_AHEAD` / `--draft-screen` / `q8_0` 块缓存回退测试，`.gitignore` 与 `tests/test_repo_hygiene.py` 拦截本地 `backups/` 目录。
+
+### Changed
+
+- **项目重命名与定位聚焦**：仓库名称由 `qwen4-local-swarm-gateway` 更名为 **`qwen4-16gb-512k-steady`**，主文档、元数据（`pyproject.toml`、`CITATION.cff`、`.zenodo.json`、`NOTICE.md`、`docs/SCOPE.md`）聚焦“单张 16GB 消费级显卡 512K 全段稳速不掉速本地推理”，同时完整保留备用 `llama.cpp` 缓存网关与 FFmpeg 视频支持。
+- **同步全部批处理与文档**：更新 `一键启动服务.bat`、`scripts/start_1~4*.bat`、`scripts/wait_health.py`、`README.md`、`README_EN.md`、`AGENTS.md`、`CLAUDE.md`、`docs/deployment-guide-zh.md`、`docs/model-evolution-archive-zh.md`、`docs/hardware-tuning-report-zh.md`（增补 Gen 3.1/3.2/3.3 及 `200K–1M` 满载实测账本）与 `docs/DOWNLOADS.md`。
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

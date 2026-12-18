@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B 本地模型与推理引擎演进、避坑与回溯归档
 
-> **最后更新**：2026-12-17  
+> **最后更新**：2026-12-18  
 > **参考测试基准**：Windows 11 Pro 64-bit · NVIDIA RTX 4060 Ti 16GB（`16,380 MiB`，Ada `sm_89`，CUDA `13.x`）· AMD Ryzen 7 9700X（8C/16T）· 32 GB DDR5-6000 · NVMe SSD  
 > **归档目的**：完整记录本项目实际部署、实测与淘汰过的全部模型与推理引擎，明确**避坑名单**（防止重复踩雷），并保留每一代的精确下载源、SHA256/字节数、实测性能与**一键回溯命令**。
 
@@ -12,7 +12,7 @@
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **Gen 1（❌ 已淘汰·避坑）** | `llama.cpp b13171` | `heabsy/Qwen4-35B-A3B-Uncensored-GGUF`<br>`HC-IQ3_S.gguf` (`21.77 GiB`) | 200K / `-np 3` | 代码 `63–78 tok/s` *(32K 最高 83.1)* | VRAM 余 `~850 MiB`<br>RAM `13.4 GiB` | **⚠️ 高残留（~28.4%）**<br>中文及 `<think>` 仍频发拒答/说教 | **避坑！** 截至 2026-12-17 未再更新（停在 12-13），仅英文直答好，中文/思考拒答严重。 |
 | **Gen 2（📦 已归档·可回溯）** | `llama.cpp b13171` + `cache_proxy.py` | `synthetic0x/Qwen4-35B-A3B-Heretic-GGUF`<br>`SMX3_XL` (`28.78 GiB`) + `V2-DenseOnly` (`1.30 MiB` LoRA @ 1.5) + `mtp-Q4_K_M` (`1.18 GiB`) | 200K / `-np 1` | 代码 `62.0–66.8 tok/s`<br>中文思考 `58.9 tok/s`<br>7.2K 长文 `1,395 pp / 62.4 tg` | VRAM 余 `699–974 MiB`<br>RAM `11.69 GiB` | **✅ 极低（`0/14` 实测，官方 `0/288`）**<br>零说教 | 稳定零拒答保底方案；局限在于 `llama.cpp` 整层切分摸到天花板、`SMX3_XL` 量化 KL 偏高（`0.1459`），且 V2 LoRA 有代价（GPQA `-4.0 pp`、长思考未完成率翻 4 倍）。 |
-| **Gen 3（👑 当前现役主力）** | **`PolyStrata`**<br>`v0.2.20-poly.16-rc.3`<br>(`strata-poly.exe` CUDA 13) | **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`**<br>**`Q4_K_M`** (`34.88 GiB`) + 12-07 **`mtp-Q4_K_M`** (`1.21 GiB`) + **`mmproj-BF16`** (`0.84 GiB`) | 200K / 单通道<br>(`--kv q8_0 --kv-block-cache 4096 --ple-direct`) | **代码 `86.7–99.0 tok/s`**<br>**中文思考 `74.4–93.2 tok/s`**<br>**5.6K 长文 `1,753 pp / 74.1 tg`**<br>**协议技术 `88.6 tok/s`** | **6,318/10,496 (60%) Q4 专家进显存**<br>VRAM 余 `561–877 MiB`<br>RAM `12.37–12.40 GiB` | **👑 极低（16/16 零硬拒答 + 零软说教）**<br>HarmBench-240 `0` 硬/`0` 软<br>10 模型中文 Q4 总榜 **#1 (`73.62`)** | **全面越级胜出！** 既从 3-bit 升级到满血 **Q4_K_M**（KL 骤降至 **`0.0349`**、MMLU-570 **`90.53%`**、思考链 **8/8 全部完整完稿**），又靠全局专家槽 + 无损 KV 块缓存 + SSD 直读 PLE 提速 **+25%～+50%**！ |
+| **Gen 3（👑 当前现役主力 · Gen 3.3）** | **`PolyStrata`**<br>`v0.2.20-poly.16-rc.3`<br>(`strata-poly.exe` CUDA 13) | **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`**<br>**`Q4_K_M`** (`34.88 GiB`) + 12-07 **`mtp-Q4_K_M`** (`1.21 GiB`) + **`mmproj-BF16`** (`0.84 GiB`) | **512K** / 单通道<br>(`--kv nvfp4 --kv-block-cache 0 --ple-direct --draft-screen`) | **0K 代码 `99–119 tok/s`**<br>**中文思考 `129 tok/s`**<br>**488K 满载 `1,759 pp / 76–98 tg`** *(原 200K `q8_0` 基线 `74–99 tok/s`)* | **6,373/10,496 (60.7%) Q4 专家进显存**<br>VRAM 余 `782–910 MiB`<br>空载 RAM **`9.77–10.27 GiB`** (`0` 压力) | **👑 极低（16/16 零硬拒答 + 零软说教）**<br>HarmBench-240 `0` 硬/`0` 软<br>10 模型中文 Q4 总榜 **#1 (`73.62`)** | **全面越级胜出！** 既从 3-bit 升级到满血 **Q4_K_M**（KL 骤降至 **`0.0349`**、MMLU-570 **`90.53%`**、跨 488K 15/15 智力满分），又靠全显存动态 `NVFP4` KV + 异步 PLE 预取 + 全 248K 草稿粗筛实现 **512K 全段稳速不掉速**！ |
 
 ---
 
@@ -36,11 +36,13 @@
 * **视觉与 Anthropic 接口**：`strata-vision.exe`（CPU 模式，零显存占用）`2.20s` 准确识图；`/v1/messages` `0.41s` 返回标准 `thinking + text` 块。
 * **真实网页多轮手感遥测（1.1K–1.8K 上下文）**：Turn 1（1,155 tok）**`74.2 tok/s`**（专家显存命中 **`97.0%`**）、Turn 2（1,831 tok）**`79.0 tok/s`**（命中 **`95.2%`**）、Turn 3（604 tok）**`80.4 tok/s`**（命中 **`96.1%`**）。
 
-### 3. 核心生产参数与网页思考档位映射（`scripts/launch_polystrata.py`）
-* **显存与内存安全调优**：
-  * `--kv q8_0 --kv-block-cache 4096 --vram-pool --vram-reserve-mib 1088`：全模型 `6,318/10,496`（60.2%）最热 Q4 专家常驻 `11.2 GiB` 显存，实测 `nvidia-smi` 空闲稳在 **`759–877 MiB`**；
-  * `STRATA_RAM_KEEP_GIB=4`：覆盖上游默认值 `7 GiB`（在 32GB Windows 上会导致反复 `host RAM pressure` 抖动），将进程物理内存稳在 **`12.37–12.40 GiB`**；
-  * `--ple-direct` + `--radix-prefix` + `--conv-cache-mib 2048 --shared-prefix-mib 1024 --disk-cache-gib 10.0` + `draft_vocab.bin`（106,299 EN+CJK 精选词表）+ CPU 按需视觉（`--vision cpu`，120s 自动释放）。
+### 3. 核心生产参数、Gen 3.3 512K 全显存 `NVFP4` KV 架构与网页思考档位映射（`scripts/launch_polystrata.py`）
+* **显存、内存与 512K 末端速度翻倍架构（2026-12-18 实测上线）**：
+  * `--ctx 524288 --kv nvfp4 --kv-block-cache 0 --vram-pool --vram-reserve-mib 832`：利用 Qwen4 原生未旋转 `NVFP4-G16` KV（`576 B/row`，比 `q8_0` 缩小 `47.1%`），512K 完整 KV 仅 `~2.6 GiB` 可直接动态常驻 16GB 显存池，**彻底取消 `--kv-block-cache` 的 5.3 GiB 锁页内存镜像、消除 PCIe 冷 KV 往返并全程激活 Ada `sm_89` 融合 `STRATA_QSA_V3` Tensor Core 核**；空载装入 **`6,373/10,496`（60.7%）** Q4 专家，空载内存直降至 **`9.77–10.27 GiB`**，488K 满载依然 **`0` 次 `host RAM pressure`**、余显存 **`782–910 MiB`**；
+  * `STRATA_QWEN4_PLE_AHEAD=1` + `STRATA_PLE_CACHE_ROWS=4194304`：Windows 异步 PLE 预取 + ~400 MB 热行缓存（`STRATA_FREEZE_EXPERTS=1` 实证 100% 比特级零漂移）；
+  * `--draft-screen --draft-cache-boost 4`：全 248K 词表 2-bit 粗筛 + 精确重打分草稿头（目标主模型 `output.weight` 一字节不动）+ MTP 专家优先驻留 VRAM，488K 下 MTP 草稿接受率仍高达 **`71.4%–82.9%`**；
+  * `STRATA_RAM_KEEP_GIB=4` + `--radix-prefix` + `--conv-cache-mib 2048 --shared-prefix-mib 1024 --disk-cache-gib 10.0` + CPU 按需无损视觉（`strata-vision.exe` 27 层 `qwen3vl_merger` `2.54s` 识图，零显存抢占）+ 原生 Anthropic `/v1/messages`（`0.25s`）；
+  * **实测成果**：0K 短代码 **`99.4–118.8 tok/s`**、中文思考 **`129.2 tok/s`**、128K **`2,017 pp / 108.2 tg`**、256K **`1,994 pp / 94.6 tg`**、385K **`1,893 pp / 94.9 tg`**、488K 满载 **`1,759 pp / 97.6 tg`**、488K 稳态追问 **`85.5 tok/s`**、488K 2048-tok 深度思考排代码 Bug **`75.8–78.8 tok/s`**，跨 488K 15 项严苛智力实测 **`15/15` 满分**！（如需随时切回严格逐比特 `q8_0` 256K 无损模式，直接传参 `--ctx 262144 --kv q8_0 --kv-block-cache 4096` 即可。）
 * **网页/客户端思考档位映射**（`bin/polystrata/terminal/serve/frontend.py` `_EFFORT_QWEN4`）：Qwen4 原生档位为 `off / low / high (默认) / xhigh`，网页 UI 中的 **`Max` 档位直接映射为原生 `xhigh`**（`Off/None/Minimal`→关思考、`Low`→`low`、`Medium/High`→`high`、`Max/XHigh`→`xhigh`）。
 
 ### 4. 本代亲踩并已自动修复的 2 个关键工程坑（必记！）

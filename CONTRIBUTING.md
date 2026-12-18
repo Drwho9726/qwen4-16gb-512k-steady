@@ -37,7 +37,7 @@ python -m pytest -q
 
 ## 隐私与开源合规红线
 
-- **严禁提交**模型权重（`models/*.gguf`）、第三方二进制（`bin/polystrata/*`、`bin/llama.cpp/*`、`bin/ffmpeg/*`）、个人对话缓存（`cache/*`）、运行日志与轨迹（`logs/*.log`、`logs/*.mct`、`logs/*.prof`、`logs/polystrata_runtime.json`、`logs/expert_profile.json`）；
+- **严禁提交**模型权重（`models/*.gguf`）、第三方二进制（`bin/polystrata/*`、`bin/llama.cpp/*`、`bin/ffmpeg/*`）、个人对话缓存（`cache/*`）、本地备份（`backups/*`）、运行日志与轨迹（`logs/*.log`、`logs/*.mct`、`logs/*.prof`、`logs/polystrata_runtime.json`、`logs/expert_profile.json`）；
 - **严禁提交**个人本机绝对路径、用户名、主机名、私有代理端口、API Key、Cookie 或真实对话记录；
 - 提交前确认：
 
