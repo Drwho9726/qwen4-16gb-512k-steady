@@ -7,9 +7,11 @@ Key design guarantees (verified on reference 16GB NVIDIA GPU + 8-core CPU + 32GB
 2. Uses native unrotated --kv nvfp4 in full-VRAM dynamic --vram-pool (--kv-block-cache 0) at 512K (524288) context
    so ~6,373/10,496 Q4_K_M experts stay resident at short ctx, zero pinned-RAM KV mirror (idle RSS ~9.77 GiB, 0 RAM
    pressure at 490K), fused STRATA_QSA_V3 Tensor Core kernels stay enabled, and 488K tail decode runs 76-98 tok/s.
+   Shared prefix caching stays RAM-only under --kv nvfp4 by default to avoid PolyStrata's POLYSES1 disk-reload bug.
 3. Exposes native OpenAI (/v1/chat/completions, /v1/responses), Anthropic (/v1/messages for Claude Code),
    Web Monitor UI (http://127.0.0.1:8090), Radix prefix reuse, 10 GiB NVMe async disk conversation cache,
-   lossless full-248K MTP draft screening (--draft-screen + --draft-cache-boost 4), and CPU-offloaded vision.
+   native thinking loop recovery / close-retry / degenerate loop guard, lossless full-248K MTP draft screening
+   (--draft-screen + --draft-cache-boost 4), and CPU-offloaded vision.
 """
 from __future__ import annotations
 
@@ -97,6 +99,23 @@ def ensure_profile() -> Path:
     return dst
 
 
+def should_use_shared_prefix_disk(*, shared_prefix_mib: int, kv: str, shared_prefix_disk: bool = False) -> bool:
+    """Persist shared-prefix cache on disk only when safe (disabled by default under --kv nvfp4)."""
+    return shared_prefix_mib > 0 and (shared_prefix_disk or kv != "nvfp4")
+
+
+def build_reasoning_guard_cfg(*, loop_recovery: str = "wrap", reasoning_budget: int = 0) -> dict:
+    """Build PolyStrata native thinking loop recovery, close-retry, and optional budget fields."""
+    guard: dict = {
+        "reasoning_loop_recovery": False if loop_recovery == "off" else loop_recovery,
+        "reasoning_close_retry": True,
+        "degenerate_loop_guard": True,
+    }
+    if reasoning_budget > 0:
+        guard["reasoning_budget_tokens"] = reasoning_budget
+    return guard
+
+
 def build_engine_args(
     *,
     ctx: int = 524288,
@@ -107,6 +126,7 @@ def build_engine_args(
     conv_cache_mib: int = 2048,
     disk_cache_gib: float = 10.0,
     shared_prefix_mib: int = 1024,
+    shared_prefix_disk: bool = False,
     parallel: int = 1,
     ple_direct: bool = True,
     has_mtp: bool = True,
@@ -144,15 +164,79 @@ def build_engine_args(
             "--conversation-cache-disk-dir", CONV_DISK_REL,
             "--conversation-cache-disk-mib", str(int(disk_cache_gib * 1024)),
         ])
+    use_shared_disk = should_use_shared_prefix_disk(
+        shared_prefix_mib=shared_prefix_mib,
+        kv=kv,
+        shared_prefix_disk=shared_prefix_disk,
+    )
     if shared_prefix_mib > 0:
-        engine_args.extend([
-            "--shared-prefix-mib", str(shared_prefix_mib),
-            "--shared-prefix-dir", SHARED_PREFIX_REL,
-        ])
+        engine_args.extend(["--shared-prefix-mib", str(shared_prefix_mib)])
+        if use_shared_disk:
+            engine_args.extend(["--shared-prefix-dir", SHARED_PREFIX_REL])
     engine_args.append("--radix-prefix")
     if parallel >= 2:
         engine_args.extend(["--batch", str(parallel), "--batch-mtp", "auto"])
     return engine_args
+
+
+def build_server_config(
+    *,
+    engine_args: list[str],
+    host: str = "127.0.0.1",
+    port: int = 8090,
+    threads: int = 8,
+    parallel: int = 1,
+    has_vision: bool = False,
+    vision_gpu: bool = False,
+    reasoning_loop_recovery: str = "wrap",
+    reasoning_budget: int = 0,
+    exe_poly: Path | str = EXE_POLY,
+    exe_vision: Path | str = EXE_VISION,
+    root: Path | str = ROOT,
+    tok_dir: Path | str = TOK_DIR,
+    engine_log: Path | str = ENGINE_LOG,
+) -> dict:
+    """Build PolyStrata serve.server runtime config dictionary."""
+    cfg: dict = {
+        "exe": str(exe_poly),
+        "args": list(engine_args),
+        "cwd": str(root),
+        "tokenizer": str(tok_dir),
+        "model_name": "Qwen4-35B-A3B-Uncensored",
+        "aliases": [
+            "qwen4-35b-a3b-uncensored",
+            "qwen4-35b-a3b",
+            "Qwen4-35B-A3B-Heretic",
+            "dealignai-q4_k_m",
+        ],
+        "display_name": "Qwen4-35B-A3B DealignAI Q4_K_M (PolyStrata)",
+        "arch": "qwen4exp",
+        "log": str(engine_log),
+        "port": port,
+        "host": host,
+        "anthropic_thinking": "on_request",
+        "effort_position": "end",
+        "api_monitor": True,
+        **build_reasoning_guard_cfg(loop_recovery=reasoning_loop_recovery, reasoning_budget=reasoning_budget),
+        "sampling": {
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 20,
+            "min_p": 0.0,
+        },
+    }
+    if has_vision:
+        cfg["vision"] = {
+            "exe": str(exe_vision),
+            "mmproj": MMPROJ_REL,
+            "model": MODEL_REL,
+            "gpu": vision_gpu,
+            "threads": threads,
+            "max_tokens": 2048,
+        }
+    if parallel >= 2:
+        cfg["parallel"] = parallel
+    return cfg
 
 
 def build_launch_env(
@@ -214,6 +298,11 @@ def main() -> int:
     ap.add_argument("--conv-cache-mib", type=int, default=2048, help="RAM budget for parked conversations (MiB)")
     ap.add_argument("--disk-cache-gib", type=float, default=10.0, help="Async NVMe disk conversation cache limit (GiB)")
     ap.add_argument("--shared-prefix-mib", type=int, default=1024, help="RAM budget for shared prefix cache (MiB)")
+    ap.add_argument(
+        "--shared-prefix-disk",
+        action="store_true",
+        help="Opt-in persistent --shared-prefix-dir on disk (disabled by default under --kv nvfp4 due to PolyStrata POLYSES1 disk-reload corruption bug)",
+    )
     ap.add_argument("--ram-keep-gib", type=int, default=4, help="Host RAM safety floor kept free for Windows (GiB)")
     ap.add_argument("--parallel", type=int, default=1, help="Concurrent slots (default 1 single-channel max speed)")
     ap.add_argument("--vision", choices=["cpu", "gpu", "off"], default="cpu", help="Vision encoder placement (default cpu: zero VRAM loss)")
@@ -228,8 +317,22 @@ def main() -> int:
     ap.add_argument("--no-ple-ahead", action="store_true", help="Disable Windows opt-in async PLE prefetch (STRATA_QWEN4_PLE_AHEAD)")
     ap.add_argument("--no-mtp", action="store_true", help="Disable external MTP speculative drafter")
     ap.add_argument("--no-ple-direct", action="store_true", help="Disable direct SSD PLE reader and fallback to mmap")
+    ap.add_argument(
+        "--reasoning-loop-recovery",
+        choices=["wrap", "recover", "stop", "off"],
+        default="wrap",
+        help="PolyStrata native thinking loop recovery mode (default wrap; off disables)",
+    )
+    ap.add_argument(
+        "--reasoning-budget",
+        type=int,
+        default=0,
+        help="Optional global thinking token cap (default 0: unlimited; clients can still override per request)",
+    )
     ap.add_argument("--dry-run", action="store_true", help="Print launch plan and exit without starting")
     args = ap.parse_args()
+    if args.reasoning_budget < 0:
+        ap.error("--reasoning-budget must be 0 or more")
 
     model_abs = ROOT / MODEL_REL
     mtp_abs = ROOT / MTP_REL
@@ -258,6 +361,11 @@ def main() -> int:
     has_mtp = mtp_abs.exists() and not args.no_mtp
     has_vision = EXE_VISION.exists() and mmproj_abs.exists() and args.vision != "off"
     threads = max(1, args.threads)
+    use_shared_prefix_disk = should_use_shared_prefix_disk(
+        shared_prefix_mib=args.shared_prefix_mib,
+        kv=args.kv,
+        shared_prefix_disk=args.shared_prefix_disk,
+    )
 
     engine_args = build_engine_args(
         ctx=args.ctx,
@@ -268,6 +376,7 @@ def main() -> int:
         conv_cache_mib=args.conv_cache_mib,
         disk_cache_gib=args.disk_cache_gib,
         shared_prefix_mib=args.shared_prefix_mib,
+        shared_prefix_disk=args.shared_prefix_disk,
         parallel=args.parallel,
         ple_direct=not args.no_ple_direct,
         has_mtp=has_mtp,
@@ -276,44 +385,17 @@ def main() -> int:
         has_draft_vocab=draft_vocab_abs.exists(),
     )
 
-    cfg: dict = {
-        "exe": str(EXE_POLY),
-        "args": engine_args,
-        "cwd": str(ROOT),
-        "tokenizer": str(TOK_DIR),
-        "model_name": "Qwen4-35B-A3B-Uncensored",
-        "aliases": [
-            "qwen4-35b-a3b-uncensored",
-            "qwen4-35b-a3b",
-            "Qwen4-35B-A3B-Heretic",
-            "dealignai-q4_k_m",
-        ],
-        "display_name": "Qwen4-35B-A3B DealignAI Q4_K_M (PolyStrata)",
-        "arch": "qwen4exp",
-        "log": str(ENGINE_LOG),
-        "port": args.port,
-        "host": args.host,
-        "anthropic_thinking": "on_request",
-        "effort_position": "end",
-        "api_monitor": True,
-        "sampling": {
-            "temperature": 1.0,
-            "top_p": 0.95,
-            "top_k": 20,
-            "min_p": 0.0,
-        },
-    }
-    if has_vision:
-        cfg["vision"] = {
-            "exe": str(EXE_VISION),
-            "mmproj": MMPROJ_REL,
-            "model": MODEL_REL,
-            "gpu": args.vision == "gpu",
-            "threads": threads,
-            "max_tokens": 2048,
-        }
-    if args.parallel >= 2:
-        cfg["parallel"] = args.parallel
+    cfg = build_server_config(
+        engine_args=engine_args,
+        host=args.host,
+        port=args.port,
+        threads=threads,
+        parallel=args.parallel,
+        has_vision=has_vision,
+        vision_gpu=args.vision == "gpu",
+        reasoning_loop_recovery=args.reasoning_loop_recovery,
+        reasoning_budget=args.reasoning_budget,
+    )
 
     print("=== PolyStrata + dealignai Qwen4-35B-A3B Q4_K_M 调度计划 ===")
     print(f"  当前可用显存 / 内存 : {res['vram_free_mib']} MiB / {res['ram_avail_gib']} GiB (总内存 {res['ram_total_gib']} GiB)")
@@ -340,7 +422,19 @@ def main() -> int:
         mtp_desc = f"12-07 Q4_K_M + 全词表精确打分 + Boost {args.draft_cache_boost:g}x"
     print(f"  显存池与 PLE 策略   : --vram-pool --vram-reserve-mib {args.vram_reserve_mib} | PLE={ple_desc} | CPU 线程 {threads}")
     print(f"  投机解码 / 视觉能力 : MTP={mtp_desc} | 图像={'CPU (零显存占用)' if (has_vision and args.vision == 'cpu') else ('GPU' if has_vision else '关闭')}")
-    print(f"  前缀与磁盘多级缓存  : Radix 前缀复用 + RAM 停放 {args.conv_cache_mib} MiB + 共享前缀 {args.shared_prefix_mib} MiB + NVMe 磁盘上限 {args.disk_cache_gib:.1f} GiB")
+    loop_desc = (
+        f"开启 ({args.reasoning_loop_recovery} + close_retry + degenerate_guard)"
+        if args.reasoning_loop_recovery != "off"
+        else "关闭循环检测 (保留 close_retry + degenerate_guard)"
+    )
+    budget_desc = f"{args.reasoning_budget} tokens" if args.reasoning_budget > 0 else "无全局上限 (客户端可按需覆盖)"
+    print(f"  思考防循环与预算    : {loop_desc} | 思考预算={budget_desc}")
+    sp_desc = (
+        f"共享前缀 {args.shared_prefix_mib} MiB ({'RAM+磁盘' if use_shared_prefix_disk else '纯内存·规避nvfp4读盘Bug'})"
+        if args.shared_prefix_mib > 0
+        else "共享前缀关闭"
+    )
+    print(f"  前缀与磁盘多级缓存  : Radix 前缀复用 + RAM 停放 {args.conv_cache_mib} MiB + {sp_desc} + NVMe 会话缓存 {args.disk_cache_gib:.1f} GiB")
     print(f"  对外接口 (无代理直连): http://{args.host}:{args.port} (OpenAI /v1 + Anthropic /v1/messages + 监控看板)")
 
     if args.dry_run:

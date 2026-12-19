@@ -6,7 +6,7 @@
 
 > [!IMPORTANT]
 > **按角色选择入口：**
-> * 🤖 **AI 编程助手（Claude Code / Codex / Cursor / Antigravity / DeepSeek Harness 等）**：**先完整阅读 [AGENTS.md](AGENTS.md)**（或 [CLAUDE.md](CLAUDE.md)），严格按 6 步 SOP 执行并遵守 **12 条实测工程红线**（包括 `--ple-direct` 必须传纯 ASCII 相对路径、MTP 必须去尾维 `1`，以及备用引擎红线）；若目标机为 AMD RX 9000 或 NVIDIA RTX 50，请额外阅读对应专属优化指南。
+> * 🤖 **AI 编程助手（Claude Code / Codex / Cursor / Antigravity / DeepSeek Harness 等）**：**先完整阅读 [AGENTS.md](AGENTS.md)**（或 [CLAUDE.md](CLAUDE.md)），严格按 6 步 SOP 执行并遵守 **13 条实测工程红线**（包括 `--ple-direct` 必须传纯 ASCII 相对路径、`--kv nvfp4` 下默认不落盘 `--shared-prefix-dir`、MTP 必须去尾维 `1`，以及备用引擎红线）；若目标机为 AMD RX 9000 或 NVIDIA RTX 50，请额外阅读对应专属优化指南。
 > * 🧑 **无 AI 辅助的人类用户**：按 [docs/DOWNLOADS.md](docs/DOWNLOADS.md) 与 [docs/deployment-guide-zh.md](docs/deployment-guide-zh.md) 备齐外部大文件，之后双击根目录 **`一键启动服务.bat`** 开启、双击 **`一键关闭服务.bat`** 安全关闭。
 > * 📦 **需要手动下载模型/引擎，或想替换平替模型**：直接查看 **[docs/DOWNLOADS.md](docs/DOWNLOADS.md)**（含全部官方与国内镜像直链、字节数与 SHA256）和 **[docs/dependency-replacement-guide-zh.md](docs/dependency-replacement-guide-zh.md)**。
 
@@ -28,7 +28,7 @@
 * **512K 全段稳速不掉速的核心秘密（全显存动态 `NVFP4` KV）**：由 [scripts/launch_polystrata.py](scripts/launch_polystrata.py) 以 `--ctx 524288 --kv nvfp4 --kv-block-cache 0 --vram-pool --vram-reserve-mib 832 --ple-direct --draft-screen --draft-cache-boost 4` + `STRATA_QWEN4_PLE_AHEAD=1` + `4M` 热行缓存启动：原生未旋转 `NVFP4-G16` 将 512K KV 压缩 **`47.1%`**（满载仅 `~2.6 GiB`），彻底取消 5.3 GiB 锁页内存镜像与块缓存回退，释放 **`-5.95 GiB`** 空载内存并全程跑满 Ada `sm_89` 融合 `STRATA_QSA_V3` Tensor Core 核，将 488K 末端稳态速度直接翻倍！
 * **满血 Q4_K_M 零拒答 + 完整思考链（免 LoRA）**：采用中文 10 模型 Q4 总榜 #1（`73.62`）的 **`dealignai Q4_K_M`**（`34.88 GiB`，Mean KL `0.0349`，HarmBench-240 `0` 硬/`0` 软拒答，MMLU-570 `90.53%`）+ 12-07 独立 **`mtp-Q4_K_M`**（`1.21 GiB`，下载器自动无损去尾维 `1`）+ 无损 **`mmproj-BF16`**（`0.84 GiB`）。
 * **跨显卡优化延伸指南**：新增 [docs/amd-rx9000-tuning-guide-zh.md](docs/amd-rx9000-tuning-guide-zh.md)（AMD RDNA 4 `gfx1200/gfx1201` HIP 门铃/融合核与 `q4_0/q8_0` KV 策略）与 [docs/nvidia-rtx50-tuning-guide-zh.md](docs/nvidia-rtx50-tuning-guide-zh.md)（NVIDIA Blackwell `sm_120` `LM_HEAD_SM120` / `--hc-fp8` / DMTP / 5090 32GB 全图与 1M 满血配置）。
-* **原生全协议 + 多级前缀缓存 + 备用 `llama.cpp` 网关留存**：单端口 `http://127.0.0.1:8090` 同时提供 OpenAI (`/v1/chat/completions`, `/v1/responses`)、原生 Anthropic (`/v1/messages`，直连 Claude Code)、实时 Web 监控看板、Radix + `10 GiB` NVMe 异步磁盘缓存与 CPU 按需无损视觉（`strata-vision.exe`，零显存抢占）；原 `llama.cpp` + 纯标准库缓存网关（[cache_proxy.py](scripts/cache_proxy.py) + [cache_manager.py](scripts/cache_manager.py) + [smart_launch.py](scripts/smart_launch.py)）完整保留作可选回溯与原生视频抽帧备选。
+* **原生全协议 + 思考防循环保护 + 多级前缀缓存 + 备用 `llama.cpp` 网关留存**：单端口 `http://127.0.0.1:8090` 同时提供 OpenAI (`/v1/chat/completions`, `/v1/responses`)、原生 Anthropic (`/v1/messages`，直连 Claude Code)、实时 Web 监控看板、原生思考防循环保护（`reasoning_loop_recovery: "wrap"` + `reasoning_close_retry` + `degenerate_loop_guard`，默认无全局截断 `--reasoning-budget 0`）、Radix + 纯内存共享前缀（在 `--kv nvfp4` 下默认不落盘 `--shared-prefix-dir` 以规避 PolyStrata `POLYSES1` 读盘损坏 Bug）+ `10 GiB` NVMe 异步磁盘会话缓存与 CPU 按需无损视觉（`strata-vision.exe`，零显存抢占）；原 `llama.cpp` + 纯标准库缓存网关（[cache_proxy.py](scripts/cache_proxy.py) + [cache_manager.py](scripts/cache_manager.py) + [smart_launch.py](scripts/smart_launch.py)）完整保留作可选回溯与原生视频抽帧备选。
 
 ---
 
@@ -128,7 +128,7 @@ python -m pytest -q
 ```text
 qwen4-16gb-512k-steady/
 ├── 一键启动服务.bat / 一键关闭服务.bat          # Windows 一键启停（CRLF + UTF-8 无 BOM）
-├── AGENTS.md / CLAUDE.md                      # AI 助手强制 SOP 与 12 条工程红线
+├── AGENTS.md / CLAUDE.md                      # AI 助手强制 SOP 与 13 条工程红线
 ├── README.md / README_EN.md                   # 中英双语总览
 ├── docs/
 │   ├── DOWNLOADS.md                           # 全部外部大文件官方/镜像直链与 SHA256 清单

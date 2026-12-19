@@ -1,6 +1,6 @@
 # 参考硬件测试配置与本地大模型优化档案
 
-> **记录日期**：2026-12-14（2026-12-17 增补 Gen 2/3；2026-12-18 增补 Gen 3.1 无损挖潜、Gen 3.2 200K–512K 扩容压测与 Gen 3.3 512K 全显存 `NVFP4` KV 跨代突破）  
+> **记录日期**：2026-12-14（2026-12-17 增补 Gen 2/3；2026-12-18 增补 Gen 3.1–3.3 512K 全显存 `NVFP4` KV 突破；2026-12-19 增补 `POLYSES1` `nvfp4` 共享前缀防损坏与思考防循环加固）  
 > **作用**：归档在参考消费级桌面平台（单张 16GB NVIDIA 显卡 + 8 核桌面 CPU + 32GB DDR5 + NVMe SSD）上的实测显存账本、全量 A/B 吞吐榜单、Gen 3.3 512K 稳速突破细则与被证伪的伪优化方案，供跨机器调优对照（AMD RX 9000 与 NVIDIA RTX 50 专属延伸调优见 [amd-rx9000-tuning-guide-zh.md](amd-rx9000-tuning-guide-zh.md) 与 [nvidia-rtx50-tuning-guide-zh.md](nvidia-rtx50-tuning-guide-zh.md)）。
 
 > **2026-12-18 Gen 3.3 512K 全显存 `NVFP4` KV 突破摘要**：在 Gen 3 基础上叠加 Windows 异步 PLE 预取（`STRATA_QWEN4_PLE_AHEAD=1` + `4M` 热行缓存，比特级零漂移 `+8.4%`）+ 全 248K 无损草稿粗筛（`--draft-screen --draft-cache-boost 4`）+ `--vram-reserve-mib 832`，并将 KV 升级为原生未旋转 **`--ctx 524288 --kv nvfp4 --kv-block-cache 0`**（全显存动态 KV 池，彻底取消 5.3 GiB 锁页内存镜像并全程跑满融合 `STRATA_QSA_V3` Tensor Core 核）。参考 16GB RTX 4060 Ti 实测：空载内存直降 **`-5.95 GiB`** 至 **`9.77–10.27 GiB`**、0K 短代码 **`99.4–118.8 tok/s`**、中文思考 **`129.2 tok/s`**、488K 满载 **`1,759 pp/s` & `76.5–97.6 tok/s`**（`0` 次内存压力、跨 488K 严苛智力测试 **`15/15` 满分**、余显存 `782–910 MiB`），锁定 **`512K`** 为 16GB 单卡的精确物理甜点！
@@ -105,6 +105,7 @@
 | `1M nvfp4 + bc0` *(极限实测 `966K`)* | `9.83G` / `6,367` | `115.2` / — | `1,434 pp` / `40.9 tg` *(966K)* | `37.5 tok/s` *(966K 追问；注：250K–490K 段会掉至 `46.9–60.6`)* | `17.65G` / 余 `5.59G` | 4 次温和清缓（最低余 `3.90G`） | `10 / 11` *(4/4 大海捞针 & V1→V3 全对，无思考多算一次 10% 附加费)* |
 
 * **一键生产验收（`512K + nvfp4` 默认）**：`一键启动服务.bat` 冷启 **`21.9 s`** 就绪（引擎加载 `19.2 s`），`/health` 确认 `max_context = 524288, images = True`；多模态视觉 `strata-vision.exe`（CPU 27 层）**`2.54 s`** 准确识图；原生 Anthropic `/v1/messages` **`0.25 s`** 响应；冷启首轮 `smoke_test.py` **`99.40 tok/s`**；运行中余显存 **`782–855 MiB`**、进程内存 **`10.27 GiB`**。
+* **2026-12-19 稳定性加固**：`scripts/launch_polystrata.py` 在 `--kv nvfp4` 下默认保持 `--shared-prefix-mib 1024` 纯内存复用、自动关闭 `--shared-prefix-dir` 落盘以规避 PolyStrata `POLYSES1` 读盘损坏 Bug（支持 `--shared-prefix-disk` 按需开启，`q8_0` 等格式照常落盘）；同时默认启用 PolyStrata 原生 `reasoning_loop_recovery: "wrap"`、`reasoning_close_retry: True` 与 `degenerate_loop_guard: True`（并支持 `--reasoning-loop-recovery wrap|recover|stop|off` 与可选全局 `--reasoning-budget`，默认 `0` 不截断）。
 
 ---
 

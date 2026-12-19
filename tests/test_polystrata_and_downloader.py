@@ -72,7 +72,6 @@ def test_polystrata_default_gen33_512k_nvfp4_and_ascii_relative_paths() -> None:
         "--expert-profile",
         "--draft-model",
         "--conversation-cache-disk-dir",
-        "--shared-prefix-dir",
     }
     seen_flags = set()
     for i, tok in enumerate(args):
@@ -83,6 +82,9 @@ def test_polystrata_default_gen33_512k_nvfp4_and_ascii_relative_paths() -> None:
             assert ":" not in val, f"Drive letter colon found in relative path for {tok}: {val!r}"
             assert not val.startswith(("/", "\\")), f"Absolute path passed for {tok}: {val!r}"
     assert seen_flags == path_flags
+    assert "--shared-prefix-mib" in args
+    # Under --kv nvfp4, --shared-prefix-dir must stay disabled by default to avoid POLYSES1 disk-reload corruption
+    assert "--shared-prefix-dir" not in args
     assert args[args.index("--max-context") + 1] == "524288"
     assert args[args.index("--kv") + 1] == "nvfp4"
     assert args[args.index("--vram-reserve-mib") + 1] == "832"
@@ -110,6 +112,9 @@ def test_polystrata_lossless_q8_block_cache_and_vocab_mode() -> None:
     assert "--draft-vocab-file" in args
     val = args[args.index("--draft-vocab-file") + 1]
     assert val.isascii() and ":" not in val and not val.startswith(("/", "\\"))
+    assert "--shared-prefix-dir" in args
+    sp_val = args[args.index("--shared-prefix-dir") + 1]
+    assert sp_val.isascii() and ":" not in sp_val and not sp_val.startswith(("/", "\\"))
     assert "--draft-screen" not in args
 
 
@@ -168,6 +173,59 @@ def test_polystrata_launch_env_sets_and_clears_ple_ahead() -> None:
     )
     assert "STRATA_QWEN4_PLE_AHEAD" not in env_mmap
     assert "STRATA_PLE_CACHE_ROWS" not in env_mmap
+
+
+def test_polystrata_reasoning_guard_cfg_defaults_and_overrides() -> None:
+    cfg_default = lp.build_reasoning_guard_cfg()
+    assert cfg_default == {
+        "reasoning_loop_recovery": "wrap",
+        "reasoning_close_retry": True,
+        "degenerate_loop_guard": True,
+    }
+    assert "reasoning_budget_tokens" not in cfg_default
+
+    cfg_off = lp.build_reasoning_guard_cfg(loop_recovery="off", reasoning_budget=24576)
+    assert cfg_off == {
+        "reasoning_loop_recovery": False,
+        "reasoning_close_retry": True,
+        "degenerate_loop_guard": True,
+        "reasoning_budget_tokens": 24576,
+    }
+
+    cfg_recover = lp.build_reasoning_guard_cfg(loop_recovery="recover", reasoning_budget=0)
+    assert cfg_recover["reasoning_loop_recovery"] == "recover"
+    assert "reasoning_budget_tokens" not in cfg_recover
+
+
+def test_polystrata_shared_prefix_disk_opt_in_and_server_config() -> None:
+    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=1024, kv="nvfp4", shared_prefix_disk=False) is False
+    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=1024, kv="nvfp4", shared_prefix_disk=True) is True
+    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=1024, kv="q8_0", shared_prefix_disk=False) is True
+    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=0, kv="q8_0", shared_prefix_disk=True) is False
+
+    args_opt_in = lp.build_engine_args(kv="nvfp4", shared_prefix_mib=1024, shared_prefix_disk=True)
+    assert "--shared-prefix-dir" in args_opt_in
+    sp_val = args_opt_in[args_opt_in.index("--shared-prefix-dir") + 1]
+    assert sp_val.isascii() and ":" not in sp_val and not sp_val.startswith(("/", "\\"))
+
+    args_disabled = lp.build_engine_args(kv="q8_0", shared_prefix_mib=0, shared_prefix_disk=True)
+    assert "--shared-prefix-mib" not in args_disabled
+    assert "--shared-prefix-dir" not in args_disabled
+
+    cfg = lp.build_server_config(
+        engine_args=args_opt_in,
+        reasoning_loop_recovery="wrap",
+        reasoning_budget=0,
+        parallel=2,
+        has_vision=True,
+        vision_gpu=False,
+    )
+    assert cfg["reasoning_loop_recovery"] == "wrap"
+    assert cfg["reasoning_close_retry"] is True
+    assert cfg["degenerate_loop_guard"] is True
+    assert "reasoning_budget_tokens" not in cfg
+    assert cfg["parallel"] == 2
+    assert cfg["vision"]["gpu"] is False
 
 
 def test_squeeze_mtp_header_strips_trailing_ones_losslessly(work_dir: Path) -> None:

@@ -4,7 +4,7 @@
 
 ## 1. 仓库包含的内容（First-Party Assets）
 
-- **Gen 3.3 主力启动器（`scripts/launch_polystrata.py`）**：以纯 ASCII 相对路径与 `cwd=ROOT` 驱动 `PolyStrata`（`strata-poly.exe` / `strata-vision.exe` / `terminal/serve/server.py`），激活 512K 全显存动态 `--kv nvfp4 --kv-block-cache 0`（融合 `STRATA_QSA_V3` Tensor Core 核）、Windows 异步预取 `--ple-direct`（`STRATA_QWEN4_PLE_AHEAD=1` + `4M` 热行缓存）、全 248K 无损草稿粗筛（`--draft-screen --draft-cache-boost 4`）、全局单专家显存池、Radix/10 GiB 异步磁盘缓存与 CPU 视觉卸载。
+- **Gen 3.3 主力启动器（`scripts/launch_polystrata.py`）**：以纯 ASCII 相对路径与 `cwd=ROOT` 驱动 `PolyStrata`（`strata-poly.exe` / `strata-vision.exe` / `terminal/serve/server.py`），激活 512K 全显存动态 `--kv nvfp4 --kv-block-cache 0`（融合 `STRATA_QSA_V3` Tensor Core 核）、Windows 异步预取 `--ple-direct`（`STRATA_QWEN4_PLE_AHEAD=1` + `4M` 热行缓存）、全 248K 无损草稿粗筛（`--draft-screen --draft-cache-boost 4`）、`nvfp4` 纯内存共享前缀防护（规避 `POLYSES1` 读盘损坏 Bug）、原生思考防循环/闭合重试保护、全局单专家显存池、Radix/10 GiB 异步磁盘会话缓存与 CPU 视觉卸载。
 - **跨显卡优化指南**：面向 **AMD RX 9000（RDNA 4）** 的 [amd-rx9000-tuning-guide-zh.md](amd-rx9000-tuning-guide-zh.md) 与面向 **NVIDIA RTX 50（Blackwell）** 的 [nvidia-rtx50-tuning-guide-zh.md](nvidia-rtx50-tuning-guide-zh.md)。
 - **Xet 兼容断点下载与 MTP 头部修复工具（`scripts/download_model.py`）**：支持 16 线程 Range 断点续传、SHA256 核验与无损去除 MTP GGUF 尾部冗余维度 `1`（`squeeze_mtp_header()`）。
 - **备用 Gen 2 `llama.cpp` 缓存网关（`scripts/smart_launch.py`、`scripts/cache_proxy.py`、`scripts/cache_manager.py`）**：纯 Python 标准库实现，保留用于可选回溯或原生 FFmpeg 视频输入，提供 OpenAI/Anthropic 兼容转发、10 GiB LRFU 磁盘 KV/响应缓存、多槽亲和调度、64 有界 FIFO 队列、SSE 心跳、HTTP 429 背压与 Single-Flight 合流。

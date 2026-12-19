@@ -1,6 +1,6 @@
 [project]
 name = "qwen4-16gb-512k-steady"
-version = "0.3.0"
+version = "0.3.1"
 description = "Single-16GB consumer GPU PolyStrata Q4_K_M stack sustaining steady 512K full-VRAM NVFP4 KV inference for Qwen4-35B-A3B, with RX 9000 / RTX 50 tuning guides and optional llama.cpp fallback"
 readme = "README.md"
 requires-python = ">=3.11"

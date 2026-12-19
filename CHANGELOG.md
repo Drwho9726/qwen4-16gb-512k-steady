@@ -2,6 +2,17 @@
 
 所有重要变更记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.3.1] - 2026-12-19
+
+### Fixed
+
+- **规避 `--kv nvfp4` 下 PolyStrata `POLYSES1` 共享前缀读盘损坏 Bug**：`scripts/launch_polystrata.py` 在 `--kv nvfp4` 模式下默认保持 `--shared-prefix-mib 1024` 纯内存共享前缀复用、跳过 `--shared-prefix-dir` 落盘持久化（新增 `--shared-prefix-disk` 按需显式开启；`q8_0` 等非 `nvfp4` KV 格式仍照常启用磁盘持久化）。
+
+### Added
+
+- **原生思考防循环、闭合重试与退化循环守卫**：`scripts/launch_polystrata.py` 新增 `--reasoning-loop-recovery`（`wrap|recover|stop|off`，默认 `wrap`）与可选全局 `--reasoning-budget`（默认 `0` 无全局截断），并在生成的 `PolyStrata` 服务端配置中默认启用 `reasoning_loop_recovery: "wrap"`、`reasoning_close_retry: True` 与 `degenerate_loop_guard: True`。
+- **可测配置构造与扩展单元测试**：抽离 `should_use_shared_prefix_disk()` 与 `build_server_config()`，在 `tests/test_polystrata_and_downloader.py` 中新增 `nvfp4`/`q8_0` 共享前缀落盘策略及思考防循环/预算配置回归测试；同步更新 `AGENTS.md`（升级为 13 条工程红线）、`CLAUDE.md`、`README.md`、`README_EN.md` 与归档文档。
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

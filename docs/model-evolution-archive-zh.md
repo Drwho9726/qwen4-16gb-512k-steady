@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B 本地模型与推理引擎演进、避坑与回溯归档
 
-> **最后更新**：2026-12-18  
+> **最后更新**：2026-12-19  
 > **参考测试基准**：Windows 11 Pro 64-bit · NVIDIA RTX 4060 Ti 16GB（`16,380 MiB`，Ada `sm_89`，CUDA `13.x`）· AMD Ryzen 7 9700X（8C/16T）· 32 GB DDR5-6000 · NVMe SSD  
 > **归档目的**：完整记录本项目实际部署、实测与淘汰过的全部模型与推理引擎，明确**避坑名单**（防止重复踩雷），并保留每一代的精确下载源、SHA256/字节数、实测性能与**一键回溯命令**。
 
@@ -41,11 +41,11 @@
   * `--ctx 524288 --kv nvfp4 --kv-block-cache 0 --vram-pool --vram-reserve-mib 832`：利用 Qwen4 原生未旋转 `NVFP4-G16` KV（`576 B/row`，比 `q8_0` 缩小 `47.1%`），512K 完整 KV 仅 `~2.6 GiB` 可直接动态常驻 16GB 显存池，**彻底取消 `--kv-block-cache` 的 5.3 GiB 锁页内存镜像、消除 PCIe 冷 KV 往返并全程激活 Ada `sm_89` 融合 `STRATA_QSA_V3` Tensor Core 核**；空载装入 **`6,373/10,496`（60.7%）** Q4 专家，空载内存直降至 **`9.77–10.27 GiB`**，488K 满载依然 **`0` 次 `host RAM pressure`**、余显存 **`782–910 MiB`**；
   * `STRATA_QWEN4_PLE_AHEAD=1` + `STRATA_PLE_CACHE_ROWS=4194304`：Windows 异步 PLE 预取 + ~400 MB 热行缓存（`STRATA_FREEZE_EXPERTS=1` 实证 100% 比特级零漂移）；
   * `--draft-screen --draft-cache-boost 4`：全 248K 词表 2-bit 粗筛 + 精确重打分草稿头（目标主模型 `output.weight` 一字节不动）+ MTP 专家优先驻留 VRAM，488K 下 MTP 草稿接受率仍高达 **`71.4%–82.9%`**；
-  * `STRATA_RAM_KEEP_GIB=4` + `--radix-prefix` + `--conv-cache-mib 2048 --shared-prefix-mib 1024 --disk-cache-gib 10.0` + CPU 按需无损视觉（`strata-vision.exe` 27 层 `qwen3vl_merger` `2.54s` 识图，零显存抢占）+ 原生 Anthropic `/v1/messages`（`0.25s`）；
+  * `STRATA_RAM_KEEP_GIB=4` + `--radix-prefix` + `--conv-cache-mib 2048 --disk-cache-gib 10.0` + 纯内存 `--shared-prefix-mib 1024`（`nvfp4` 下默认不落盘 `--shared-prefix-dir` 以规避 `POLYSES1` 读盘损坏 Bug）+ 原生思考防循环保护（`reasoning_loop_recovery: "wrap"` + `reasoning_close_retry` + `degenerate_loop_guard`，默认 `--reasoning-budget 0` 不全局截断）+ CPU 按需无损视觉（`strata-vision.exe` 27 层 `qwen3vl_merger` `2.54s` 识图，零显存抢占）+ 原生 Anthropic `/v1/messages`（`0.25s`）；
   * **实测成果**：0K 短代码 **`99.4–118.8 tok/s`**、中文思考 **`129.2 tok/s`**、128K **`2,017 pp / 108.2 tg`**、256K **`1,994 pp / 94.6 tg`**、385K **`1,893 pp / 94.9 tg`**、488K 满载 **`1,759 pp / 97.6 tg`**、488K 稳态追问 **`85.5 tok/s`**、488K 2048-tok 深度思考排代码 Bug **`75.8–78.8 tok/s`**，跨 488K 15 项严苛智力实测 **`15/15` 满分**！（如需随时切回严格逐比特 `q8_0` 256K 无损模式，直接传参 `--ctx 262144 --kv q8_0 --kv-block-cache 4096` 即可。）
 * **网页/客户端思考档位映射**（`bin/polystrata/terminal/serve/frontend.py` `_EFFORT_QWEN4`）：Qwen4 原生档位为 `off / low / high (默认) / xhigh`，网页 UI 中的 **`Max` 档位直接映射为原生 `xhigh`**（`Off/None/Minimal`→关思考、`Low`→`low`、`Medium/High`→`high`、`Max/XHigh`→`xhigh`）。
 
-### 4. 本代亲踩并已自动修复的 2 个关键工程坑（必记！）
+### 4. 本代亲踩并已自动修复的 3 个关键工程坑（必记！）
 1. **坑 ①：`dealignai-mtp` 尾部维度 `[2048, 256, 1, 1]` 导致 `strata-poly` 拒载**
    * **现象**：报错 `its block's router is [2048, 256, 1, 1] F32, the model's layers have [2048, 256]`。
    * **根因**：`dealignai` 导出脚本把 GGUF 张量维度固定写成了 4 维末尾补 `1`。
@@ -54,6 +54,9 @@
    * **现象**：传含中文字符的绝对路径（例如 `<盘符>:\<中文目录>\models\...`）时日志报 `DirectFile: cannot open ... (error 3); mapping the table instead`，导致 14.31 GiB PLE 被 `mmap` 拖入内存触发 `host RAM pressure`。
    * **根因**：`strata-poly.exe` 的 Windows `DirectFile` 使用了 ANSI `CreateFileA`，无法直接解析 UTF-8 非 ASCII 路径。
    * **修复**：`scripts/launch_polystrata.py` 强制以 `cwd=ROOT` 并传**纯 ASCII 相对路径**（`models/dealignai-Qwen4-35B-A3B-Q4_K_M.gguf`），实测成功启用 `PLE table read through the direct row reader`，空闲内存立刻多出 `+2.2 GiB` 且代码速度冲到 **`99.0 tok/s`**！
+3. **坑 ③：`--kv nvfp4` 下共享前缀磁盘快照 `POLYSES1` 重载损坏 Bug 与极端长思考循环（2026-12-19 修复）**
+   * **现象**：在 `--kv nvfp4` 下启用 `--shared-prefix-dir` 落盘后，跨会话重载 `POLYSES1` 共享前缀磁盘快照可能触发状态损坏；同时极端长推理场景偶发思考段死循环或未闭合 `<think>`。
+   * **修复**：`scripts/launch_polystrata.py` 在 `--kv nvfp4` 模式下默认保留 `--shared-prefix-mib 1024` 纯内存共享前缀并自动禁用 `--shared-prefix-dir`（仅在非 `nvfp4` 或显式传 `--shared-prefix-disk` 时落盘）；同时默认开启 PolyStrata 原生 `reasoning_loop_recovery: "wrap"`、`reasoning_close_retry: True` 与 `degenerate_loop_guard: True`（并保留默认 `--reasoning-budget 0` 不做全局硬截断）。
 
 ---
 

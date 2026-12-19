@@ -12,13 +12,13 @@
 * **底座模型（Gen 3.3 现役主力）**：去审查满血 35B MoE 模型 **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`** 的 **`Q4_K_M`**（`34.88 GiB`，中文 10 模型 Q4 总榜 #1 `73.62`、HarmBench-240 `0` 硬/`0` 软拒答、KL 仅 `0.0349`，免 LoRA）+ 12-07 独立 **`dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf`**（`1.21 GiB`，已无损去除末尾冗余维度 `1`）+ 无损 **`mmproj-Qwen4-35B-A3B-BF16.gguf`**（`0.84 GiB`）。
 * **核心架构**：主力由 **`PolyStrata v0.2.20-poly.16-rc.3`**（`bin\polystrata\strata-poly.exe` + `strata-vision.exe` + `terminal\serve\server.py`）直接监听 **`127.0.0.1:8090`**，由 [scripts/launch_polystrata.py](scripts/launch_polystrata.py) 启动：
   1. **全局单专家槽池 + 512K 全显存 NVFP4 KV（融合 QSA v3 核）+ 异步预取直读 PLE + 全 248K 无损草稿粗筛**：在 16GB 显卡上以 `--ctx 524288 --kv nvfp4 --kv-block-cache 0 --vram-pool --vram-reserve-mib 832 --ple-direct --draft-screen --draft-cache-boost 4` + `STRATA_QWEN4_PLE_AHEAD=1` + `STRATA_PLE_CACHE_ROWS=4194304`（**务必保持 `cwd=ROOT` + 纯 ASCII 相对路径，防 Windows `DirectFile` 非 ASCII 路径 `error 3`**）把 `6,373/10,496`（60.7%）全模型 Q4 专家装入显存，参考平台 512K 实测短中代码 **`99.4–118.8 tok/s`**、中文思考 **`129.2 tok/s`**、488K 满载预填充 **`1,759 pp/s`** & 追问稳态 **`76.5–97.6 tok/s`**（跨 488K 15 项严苛智力满分）、空载内存仅 **`9.77–10.27 GiB`**（`0` 次内存压力）、余显存 **`782–910 MiB`**；
-  2. **原生 OpenAI (`/v1/chat/completions`, `/v1/responses`) + Anthropic (`/v1/messages`, 原生 Claude Code) + Web 监控 + CPU 无损视觉** + **Radix 前缀复用 + 10 GiB NVMe 异步磁盘会话缓存**；
+  2. **原生 OpenAI (`/v1/chat/completions`, `/v1/responses`) + Anthropic (`/v1/messages`, 原生 Claude Code) + Web 监控 + CPU 无损视觉** + **原生思考防循环/闭合重试保护**（`reasoning_loop_recovery: "wrap"` + `reasoning_close_retry` + `degenerate_loop_guard`，默认 `--reasoning-budget 0` 不全局截断）+ **Radix 前缀复用 + 纯内存共享前缀（规避 `--kv nvfp4` 下 `POLYSES1` 读盘损坏 Bug）+ 10 GiB NVMe 异步磁盘会话缓存**；
   3. 原 `llama.cpp` + `cache_proxy.py` + `FFmpeg` 完整保留作可选备用/回溯，全部三代模型演进、避坑名单与回溯步骤见 **[docs/model-evolution-archive-zh.md](docs/model-evolution-archive-zh.md)**。
 
 ### 必读项目文档地图（不要漏看！）
 | 文档 | 给谁看 | 内容 |
 | :--- | :--- | :--- |
-| **`AGENTS.md`** *(本文件)* / **`CLAUDE.md`** | **AI 编程助手** | 严格分步部署 SOP、不同显卡参数查表、**12 条绝对禁区红线** |
+| **`AGENTS.md`** *(本文件)* / **`CLAUDE.md`** | **AI 编程助手** | 严格分步部署 SOP、不同显卡参数查表、**13 条绝对禁区红线** |
 | **`README.md`** / **`README_EN.md`** | **人类 & AI 总览** | 项目目标、系统架构图、核心设计思路、目录与脚本清单 |
 | **`docs/DOWNLOADS.md`** | **所有初次部署者** | **全部外部大文件官方与国内镜像直链、字节数、SHA256 与校验命令** |
 | **`docs/deployment-guide-zh.md`** | **没有 AI 的人类用户** | 零术语图文步骤：查配置 → 装 Python → 下载文件 → 双击一键启停 → 接入客户端 → 排障 |
@@ -32,14 +32,14 @@
 
 ---
 
-## 二、 绝对不可触碰的 12 条工程红线（实测血泪教训）
+## 二、 绝对不可触碰的 13 条工程红线（实测血泪教训）
 
-> **⚠️ 警告：以下 12 条每一条都经过参考平台实测证伪/证实。无论你多确信“通常应该那样配”，都绝对不要违反！**
+> **⚠️ 警告：以下 13 条每一条都经过参考平台实测证伪/证实。无论你多确信“通常应该那样配”，都绝对不要违反！**
 
 1. **严禁把 `-lm none` 改成 `-lm mmap`**
    * **原因**：Windows 下 `mmap` 配合 `llama_moe_cache` 会把整块模型文件页拖进工作集，实测导致物理内存占用**多吃 `+5.73 GiB`**（`13.43 → 19.85 GiB`），且单流暴跌 `-19%`、预填充暴跌 `-30%`、3 槽蜂群暴跌 `-25%`。
-2. **严禁添加 `--reasoning-budget` 或 `--no-reasoning-preserve`**
-   * **原因**：本项目坚持满血完整思考链，绝不为了虚假“提速”截断深度思考；单次需要关闭思考由调用方按轮传 `reasoning_effort: "off"` 或 `enable_thinking: false`。
+2. **严禁默认设置非零 `--reasoning-budget` 或 `--no-reasoning-preserve` 截断正常思考链**
+   * **原因**：本项目坚持默认满血完整思考链（`launch_polystrata.py` 默认 `--reasoning-budget 0` 无全局截断，仅在异常死循环时由 `reasoning_loop_recovery: "wrap"` + `reasoning_close_retry` + `degenerate_loop_guard` 兜底收敛）；单次关闭或限制思考由调用方按轮传 `reasoning_effort: "off"` / `enable_thinking: false` 或显式传参。
 3. **严禁开启硬绑核 `-C 0x5555 --cpu-strict 1` 或忙等 `--poll 100`**
    * **原因**：Windows WDDM 下会抢占 CUDA 驱动提交线程，实测速度从 `75.27 tok/s` 暴跌至 `50.89 tok/s`。必须保持 `-t <物理核数> -tb <物理核数> --poll 0 --poll-batch 0`。
 4. **严禁把 `--image-min-tokens` 降到 `1024` 以下**
@@ -60,6 +60,8 @@
     * **原因**：`strata-poly.exe` 的 Windows `DirectFile` 直读器底层走 ANSI `CreateFileA`，遇到 UTF-8 非 ASCII 路径会报 `error 3` 并静默退回 `mmap`，将 14.31 GiB PLE 表拖入内存引发 `host RAM pressure` 抖动。必须由 [scripts/launch_polystrata.py](scripts/launch_polystrata.py) 以 `cwd=ROOT` 传纯 ASCII 相对路径（如 `models/dealignai-Qwen4-35B-A3B-Q4_K_M.gguf`）。
 12. **严禁把未经维度归一化的原始 `dealignai-mtp` 直接喂给 `strata-poly.exe`**
     * **原因**：上游 `dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf` 张量维度末尾带冗余 `1`（`[2048, 256, 1, 1]`），`strata-poly` 会拒载；必须经 [scripts/download_model.py](scripts/download_model.py) 内置的 `squeeze_mtp_header()` 无损去除尾部 `1`（权重区零字节改动）后再加载。
+13. **严禁在 `--kv nvfp4` 模式下盲目开启 `--shared-prefix-dir` / `--shared-prefix-disk`**
+    * **原因**：`PolyStrata v0.2.20-poly.16-rc.3` 存在 `--kv nvfp4` 下共享前缀磁盘快照 `POLYSES1` 重载损坏 Bug。[scripts/launch_polystrata.py](scripts/launch_polystrata.py) 在 `nvfp4` 下已默认保持 `--shared-prefix-mib 1024` 纯内存共享前缀而跳过 `--shared-prefix-dir`（非 `nvfp4` 如 `q8_0` 照常落盘）；未确认上游修复前勿加 `--shared-prefix-disk`。
 
 ---
 

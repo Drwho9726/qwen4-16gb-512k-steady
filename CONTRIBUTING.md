@@ -27,7 +27,7 @@ python -m pytest -q
 1. 全部 `.bat` 文件保持 **CRLF (`\r\n`) + UTF-8 无 BOM**（`tests/test_repo_hygiene.py` 会自动校验）；
 2. `scripts/launch_polystrata.py` 传入 `strata-poly.exe` 的文件路径必须保持**纯 ASCII 相对路径 + `cwd=ROOT`**，避免触发 Windows `DirectFile` 非 ASCII 路径 `error 3`；
 3. 所有请求 `127.0.0.1` 的 Python 代码均使用 `urllib.request.ProxyHandler({})` 绕开系统代理；
-4. 未违反 [AGENTS.md](AGENTS.md) 中的 12 条实测工程红线（若在真实硬件上复测并更新参数，请附上可复现的测试条件与结果）。
+4. 未违反 [AGENTS.md](AGENTS.md) 中的 13 条实测工程红线（若在真实硬件上复测并更新参数，请附上可复现的测试条件与结果）。
 
 ## 代码风格
 
