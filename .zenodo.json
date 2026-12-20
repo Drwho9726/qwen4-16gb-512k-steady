@@ -2,7 +2,7 @@
   "title": "qwen4-16gb-512k-steady: Single-16GB GPU Steady 512K Full-VRAM NVFP4 KV Local Inference Stack for Qwen4-35B-A3B Q4_K_M",
   "description": "Single-16GB consumer GPU deployment & tuning stack for Qwen4-35B-A3B Q4_K_M sustaining steady throughput across 512K context via PolyStrata (full-VRAM dynamic NVFP4 KV with fused QSA v3 kernels, bit-exact Windows async NVMe PLE prefetch, lossless full-248K MTP draft screening, native OpenAI/Anthropic APIs, CPU-offloaded vision), plus AMD RX 9000 / NVIDIA RTX 50 tuning guides and an optional llama.cpp fallback gateway.",
   "upload_type": "software",
-  "license": "MIT",
+  "license": "other-closed",
   "creators": [
     {
       "name": "Drwho9726"

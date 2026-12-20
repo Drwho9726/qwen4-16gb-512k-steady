@@ -5,7 +5,7 @@ authors:
   - family-names: "Drwho9726"
 version: 0.3.1
 date-released: 2026-12-19
-license: MIT
+license-url: "https://github.com/Drwho9726/qwen4-16gb-512k-steady/blob/main/LICENSE"
 repository-code: "https://github.com/Drwho9726/qwen4-16gb-512k-steady"
 keywords:
   - PolyStrata

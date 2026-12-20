@@ -123,5 +123,5 @@
 
 在提交或推送个人定制分支之前，请核对：
 1. 根目录 **[.gitignore](../.gitignore)** 正常工作，不会把 37 GB 权重、`bin\polystrata\*`、`bin\llama.cpp\*`、`bin\ffmpeg\*` 以及含个人对话隐私的 **`cache\*`** 与 **`logs\*.prof`** 推上公开仓库；
-2. 保留根目录 **[LICENSE](../LICENSE)** 与 **[NOTICE.md](../NOTICE.md)**（MIT 仅覆盖本项目自研脚本与文档，不影响第三方外部组件）；
+2. 保留根目录 **[LICENSE](../LICENSE)** 与 **[NOTICE.md](../NOTICE.md)**（`MITNC-1.0` 仅覆盖本项目自研脚本与文档，不影响第三方外部组件）；
 3. 执行 `git status --ignored` 与 `python -m pytest -q`，确认只追踪了源码、脚本、测试、文档与 `logs/habit_prompts.txt`，未夹带任何 `.gguf` / `.bin` / `.exe` / `.log` / `.prof` / `.json` 缓存或本机绝对路径！

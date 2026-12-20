@@ -179,4 +179,4 @@ qwen4-16gb-512k-steady/
 
 * **平台倾向**：主力启动器 `launch_polystrata.py`、硬件探测与 `.bat` 封装面向 **Windows 10/11 + NVIDIA CUDA 13.x（驱动 ≥ 580）**；AMD RDNA 4 / Linux ROCm 与 NVIDIA Blackwell 调优方案详见 [docs/amd-rx9000-tuning-guide-zh.md](docs/amd-rx9000-tuning-guide-zh.md) 与 [docs/nvidia-rtx50-tuning-guide-zh.md](docs/nvidia-rtx50-tuning-guide-zh.md)；备用缓存网关 `cache_manager.py` / `cache_proxy.py` 为跨平台纯 Python 标准库。
 * **不打包外部资产**：模型权重、`PolyStrata` / `llama.cpp` / CUDA 二进制、`FFmpeg`、本机运行缓存与本地备份均不随本仓库分发，请通过 [docs/DOWNLOADS.md](docs/DOWNLOADS.md) 获取并遵守各自上游协议（见 [NOTICE.md](NOTICE.md) 与 [docs/SCOPE.md](docs/SCOPE.md)）。
-* **许可证**：本仓库自研脚本、网关代码与文档采用 [MIT License](LICENSE) 发布。
+* **许可证**：本仓库自研脚本、网关代码与文档采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`LicenseRef-MITNC-1.0`）发布；第三方上游组件沿用各自原许可（见 [NOTICE.md](NOTICE.md)）。

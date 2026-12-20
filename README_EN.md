@@ -94,4 +94,4 @@ This repository provides the core 512K local inference stack. Pair it with the f
 
 ## License
 
-First-party scripts, gateway code, tests, and documentation are released under the [MIT License](LICENSE). All external engines, runtimes, and model weights retain their upstream licenses; see [NOTICE.md](NOTICE.md).
+First-party scripts, gateway code, tests, and documentation are released under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`LicenseRef-MITNC-1.0`). All external engines, runtimes, and model weights retain their upstream licenses; see [NOTICE.md](NOTICE.md).

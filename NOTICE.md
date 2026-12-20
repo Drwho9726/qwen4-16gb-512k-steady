@@ -1,6 +1,6 @@
 # 第三方组件与许可说明
 
-本仓库的自研脚本、启动器、代理网关、测试与文档采用 [MIT License](LICENSE) 发布。所有第三方推理引擎、显卡运行时、媒体解码器与大模型权重均**不随本仓库打包**，由用户按 [docs/DOWNLOADS.md](docs/DOWNLOADS.md) 自行获取并遵守各自上游协议。
+本仓库的自研脚本、启动器、代理网关、测试与文档采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`LicenseRef-MITNC-1.0`）发布。所有第三方推理引擎、显卡运行时、媒体解码器与大模型权重均**不随本仓库打包**，由用户按 [docs/DOWNLOADS.md](docs/DOWNLOADS.md) 自行获取并遵守各自上游协议。
 
 ## 外部运行组件（不随仓库分发）
 

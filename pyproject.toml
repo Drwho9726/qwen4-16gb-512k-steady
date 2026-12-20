@@ -4,11 +4,11 @@ version = "0.3.1"
 description = "Single-16GB consumer GPU PolyStrata Q4_K_M stack sustaining steady 512K full-VRAM NVFP4 KV inference for Qwen4-35B-A3B, with RX 9000 / RTX 50 tuning guides and optional llama.cpp fallback"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "LicenseRef-MITNC-1.0" }
 authors = [{ name = "Drwho9726" }]
 keywords = ["PolyStrata", "Qwen4", "NVFP4", "512K", "MoE", "local LLM", "llama.cpp"]
 classifiers = [
-    "License :: OSI Approved :: MIT License",
+    "License :: Other/Proprietary License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Operating System :: Microsoft :: Windows",
