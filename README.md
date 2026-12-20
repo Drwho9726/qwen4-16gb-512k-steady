@@ -1,5 +1,7 @@
 # qwen4-16gb-512k-steady
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 面向消费级单张 **16GB NVIDIA 显卡**（Windows 原生 CUDA 13 + 32GB 内存 + NVMe SSD）的 **Qwen4-35B-A3B 满血 Q4_K_M · 512K 全段稳速不掉速本地推理方案**——短中对话 **`99–129 tok/s`**、488K 满载末端依然 **`76.5–97.6 tok/s`**（跨 488K 严苛智力测试 `15/15` 满分、空载内存仅 **`9.8 GiB`**、全程 `0` 次内存压力），并附 **AMD RX 9000（RDNA 4）** 与 **NVIDIA RTX 50（Blackwell）** 专属优化延伸指南。
 
 [English README](README_EN.md) | [外部大模型与引擎下载清单](docs/DOWNLOADS.md) | [AI 助手必读 SOP (AGENTS.md)](AGENTS.md) | [人类零基础部署指南](docs/deployment-guide-zh.md) | [演进与避坑归档](docs/model-evolution-archive-zh.md) | [RX 9000 调优](docs/amd-rx9000-tuning-guide-zh.md) | [RTX 50 调优](docs/nvidia-rtx50-tuning-guide-zh.md) | [范围与隐私说明](docs/SCOPE.md)

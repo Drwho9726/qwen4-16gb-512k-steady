@@ -1,5 +1,7 @@
 # qwen4-16gb-512k-steady
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 Single-16GB consumer GPU deployment & tuning stack for **Qwen4-35B-A3B Q4_K_M** that sustains **steady, non-throttling throughput across a full 512K (`524,288`) context window** on Windows native CUDA 13 + 32 GB RAM + NVMe SSD — achieving **`99–129 tok/s`** at short/mid contexts, **`76.5–97.6 tok/s`** at **488K filled context** (`1,759 pp/s` prefill, **`15/15`** strict long-context reasoning score), **`9.8 GiB`** idle RSS with **zero host RAM pressure**, plus dedicated extension guides for **AMD RX 9000 (RDNA 4)** and **NVIDIA RTX 50 (Blackwell)** GPUs.
 
 [中文文档 (README.md)](README.md) | [External Downloads & Checksums](docs/DOWNLOADS.md) | [Agent SOP (AGENTS.md)](AGENTS.md) | [AMD RX 9000 Guide](docs/amd-rx9000-tuning-guide-zh.md) | [NVIDIA RTX 50 Guide](docs/nvidia-rtx50-tuning-guide-zh.md) | [Scope & Privacy](docs/SCOPE.md) | [Third-Party Notices](NOTICE.md)
