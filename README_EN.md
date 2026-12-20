@@ -41,7 +41,11 @@ This repository contains **zero** model weights, binaries, caches, or local back
 
 ---
 
-## Quick Start
+## Required Packages & Quick Start
+
+* **Base runtime & drivers**: Windows 10/11 x64, NVIDIA driver `>= 580` (CUDA `13.x`), **Python `3.11+`**
+* **Python packages (`requirements.txt`)**: `requests`, `numpy`, `jinja2`, `regex`, `pyyaml`, `tqdm`, `pillow`, `psutil`
+* **External binaries & weights**: `PolyStrata` prebuilt release + `dealignai Q4_K_M` + `12-07 MTP` (+ optional `mmproj-BF16`) from the table above
 
 ```powershell
 # 1. Install Python packages required by PolyStrata server & resumable Xet-safe downloader
@@ -74,6 +78,17 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 ruff check .
 python -m pytest -q
 ```
+
+---
+
+## Companion Open-Source Ecosystem
+
+This repository provides the core 512K local inference stack. Pair it with the following companion projects for a turnkey, cloud-like local desktop workstation:
+
+| Companion Project | Extra Packages Required | Combined Effect |
+| :--- | :--- | :--- |
+| **[Drwho9726/opencode-local-addons](https://github.com/Drwho9726/opencode-local-addons)** | OpenCode Desktop `v2.6+` (auto-wake proxy uses Python stdlib only; web search MCP requires Node.js `>= 18`) | • **Zero-window on-demand auto-wake**: keeps GPU VRAM free while idle; on your first OpenCode message, `127.0.0.1:18096` silently spawns `scripts/launch_polystrata.py` (`CREATE_NO_WINDOW`, auto-falling back `8090 -> 18090` if Windows Hyper-V reserves `8090`) and streams the reply seamlessly<br>• **Automatic VRAM reclamation**: 30-min idle auto-sleep + automatic shutdown when OpenCode closes<br>• **512K dual 64K/128K presets & telemetry**: always-on context ring + live `tok/s` speed bar + single-model isolated `qwen35b` skills<br>See [INTEGRATION_LOCAL_LLM.md](https://github.com/Drwho9726/opencode-local-addons/blob/main/docs/INTEGRATION_LOCAL_LLM.md). |
+| **[Drwho9726/sensevoice-fast-asr](https://github.com/Drwho9726/sensevoice-fast-asr)** *(optional)* | `sherpa-onnx`, `numpy`, `sounddevice` + ~239 MB INT8 weights | Adds **0-VRAM CPU live gray-text voice dictation** inside OpenCode Desktop without taking any VRAM from Qwen4-35B. |
 
 ---
 

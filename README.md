@@ -74,7 +74,11 @@ flowchart TD
 
 ---
 
-## 四、 30 秒快速开始
+## 四、 需要安装的套件与 30 秒快速开始
+
+* **基础软件与驱动**：Windows 10/11 x64、NVIDIA 驱动 ≥ `580`（CUDA `13.x`）、**Python `3.11+`**
+* **Python 依赖套件（`requirements.txt`）**：`requests`、`numpy`、`jinja2`、`regex`、`pyyaml`、`tqdm`、`pillow`、`psutil`
+* **外部推理引擎与模型权重**：上方下载表中的 `PolyStrata` 预编译包 + `dealignai Q4_K_M` + `12-07 MTP`（+ 可选 `mmproj-BF16`）
 
 ### 1. 安装依赖并拉取模型（首次）
 
@@ -112,6 +116,17 @@ python .\scripts\smoke_test.py --no-think --max-tokens 256
 * 网页对话与监控看板：`http://127.0.0.1:8090`（思考档位 `Max` 自动映射 Qwen4 原生 `xhigh`）
 * OpenAI / Agent Base URL：`http://127.0.0.1:8090/v1`（Model：`Qwen4-35B-A3B-Uncensored`，Key：`sk-local`，Context：`524288`）
 * Anthropic / Claude Code Base URL：`http://127.0.0.1:8090`（原生 `/v1/messages`）
+
+---
+
+## 关联开源生态与组合效果（推荐搭配 OpenCode 桌面端）
+
+本仓库提供底层满血 512K 推理服务，与下列独立开源仓库联动后，可组成**零显存空占、无黑框自动唤醒、自带语音与联网检索的本地 AI 编程工作站**：
+
+| 关联项目 | 需额外安装的套件 | 联动后的核心效果 |
+| :--- | :--- | :--- |
+| **[Drwho9726/opencode-local-addons](https://github.com/Drwho9726/opencode-local-addons)** | OpenCode Desktop `v2.6+`（自动唤醒代理纯 Python 标准库；聚合搜索需 Node.js `>= 18`；语音插件见下行） | • **静默按需自动唤醒**：平时不占 1 MB 显存，在 OpenCode 发消息时由 `127.0.0.1:18096` 代理无黑框静默拉起本项目 `scripts/launch_polystrata.py`（自动避让 Windows Hyper-V 保留端口 `8090 -> 18090`），就绪后无缝续答<br>• **自动释显存**：默认 30 分钟闲置休眠 + 退出 OpenCode 自动停服释放 ~15 GB 显存<br>• **512K 双档位与仪表盘**：日常 64K / 复杂任务 128K 一键切换、常驻上下文占比环 + 实时 `tok/s` 测速条、单模型严格隔离的 `qwen35b` 静默提智 Skills<br>详见 [本地大模型联动手册](https://github.com/Drwho9726/opencode-local-addons/blob/main/docs/INTEGRATION_LOCAL_LLM.md) |
+| **[Drwho9726/sensevoice-fast-asr](https://github.com/Drwho9726/sensevoice-fast-asr)** *(可选)* | Python 包 `sherpa-onnx`、`numpy`、`sounddevice` + ~239 MB INT8 模型权重 | 与上述 OpenCode 套件组合，为本地 35B 补齐 **纯 CPU（0 显存）实时灰字语音输入**，绝不与 16GB 显卡上的 Qwen4-35B 抢显存。 |
 
 ### 3. 运行单元测试（无需 GPU、模型或外网）
 
