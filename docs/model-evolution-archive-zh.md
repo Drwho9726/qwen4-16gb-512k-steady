@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B 本地模型与推理引擎演进、避坑与回溯归档
 
-> **最后更新**：2026-12-19  
+> **最后更新**：2026-12-22  
 > **参考测试基准**：Windows 11 Pro 64-bit · NVIDIA RTX 4060 Ti 16GB（`16,380 MiB`，Ada `sm_89`，CUDA `13.x`）· AMD Ryzen 7 9700X（8C/16T）· 32 GB DDR5-6000 · NVMe SSD  
 > **归档目的**：完整记录本项目实际部署、实测与淘汰过的全部模型与推理引擎，明确**避坑名单**（防止重复踩雷），并保留每一代的精确下载源、SHA256/字节数、实测性能与**一键回溯命令**。
 
@@ -12,7 +12,7 @@
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **Gen 1（❌ 已淘汰·避坑）** | `llama.cpp b13171` | `heabsy/Qwen4-35B-A3B-Uncensored-GGUF`<br>`HC-IQ3_S.gguf` (`21.77 GiB`) | 200K / `-np 3` | 代码 `63–78 tok/s` *(32K 最高 83.1)* | VRAM 余 `~850 MiB`<br>RAM `13.4 GiB` | **⚠️ 高残留（~28.4%）**<br>中文及 `<think>` 仍频发拒答/说教 | **避坑！** 截至 2026-12-17 未再更新（停在 12-13），仅英文直答好，中文/思考拒答严重。 |
 | **Gen 2（📦 已归档·可回溯）** | `llama.cpp b13171` + `cache_proxy.py` | `synthetic0x/Qwen4-35B-A3B-Heretic-GGUF`<br>`SMX3_XL` (`28.78 GiB`) + `V2-DenseOnly` (`1.30 MiB` LoRA @ 1.5) + `mtp-Q4_K_M` (`1.18 GiB`) | 200K / `-np 1` | 代码 `62.0–66.8 tok/s`<br>中文思考 `58.9 tok/s`<br>7.2K 长文 `1,395 pp / 62.4 tg` | VRAM 余 `699–974 MiB`<br>RAM `11.69 GiB` | **✅ 极低（`0/14` 实测，官方 `0/288`）**<br>零说教 | 稳定零拒答保底方案；局限在于 `llama.cpp` 整层切分摸到天花板、`SMX3_XL` 量化 KL 偏高（`0.1459`），且 V2 LoRA 有代价（GPQA `-4.0 pp`、长思考未完成率翻 4 倍）。 |
-| **Gen 3（👑 当前现役主力 · Gen 3.3）** | **`PolyStrata`**<br>`v0.2.20-poly.16-rc.3`<br>(`strata-poly.exe` CUDA 13) | **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`**<br>**`Q4_K_M`** (`34.88 GiB`) + 12-07 **`mtp-Q4_K_M`** (`1.21 GiB`) + **`mmproj-BF16`** (`0.84 GiB`) | **512K** / 单通道<br>(`--kv nvfp4 --kv-block-cache 0 --ple-direct --draft-screen`) | **0K 代码 `99–119 tok/s`**<br>**中文思考 `129 tok/s`**<br>**488K 满载 `1,759 pp / 76–98 tg`** *(原 200K `q8_0` 基线 `74–99 tok/s`)* | **6,373/10,496 (60.7%) Q4 专家进显存**<br>VRAM 余 `782–910 MiB`<br>空载 RAM **`9.77–10.27 GiB`** (`0` 压力) | **👑 极低（16/16 零硬拒答 + 零软说教）**<br>HarmBench-240 `0` 硬/`0` 软<br>10 模型中文 Q4 总榜 **#1 (`73.62`)** | **全面越级胜出！** 既从 3-bit 升级到满血 **Q4_K_M**（KL 骤降至 **`0.0349`**、MMLU-570 **`90.53%`**、跨 488K 15/15 智力满分），又靠全显存动态 `NVFP4` KV + 异步 PLE 预取 + 全 248K 草稿粗筛实现 **512K 全段稳速不掉速**！ |
+| **Gen 3（👑 当前现役主力 · Gen 3.6）** | **`PolyStrata`**<br>`v0.2.20-poly.16` 正式版<br>(`strata-poly.exe` CUDA 13) | **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`**<br>**`Q4_K_M`** (`34.88 GiB`) + 12-07 **`mtp-Q4_K_M`** (`1.21 GiB`) + **`mmproj-BF16`** (`0.84 GiB`) | **512K** / 单通道<br>(`--kv nvfp4 --park-checkpoints 2 --vision elastic-gpu`) | **代码 `111.5–133.7 tok/s`**<br>**`high` 数学思考 `126–133 tok/s`**<br>**488K 满载 `1,759 pp / 76.5–97.6 tg`**<br>**弹性 GPU 热图 `2.95s` (纯编码 `0.48s`)** | **6,373/10,496 (60.7%) Q4 专家进显存**<br>VRAM 余 `623–836 MiB`<br>空载 RAM **`10.37–10.48 GiB`** (`0` 压力) | **👑 极低（16/16 零硬拒答 + 零软说教）**<br>HarmBench-240 `0` 硬/`0` 软<br>10 模型中文 Q4 总榜 **#1 (`73.62`)** | **全面越级胜出！** `poly.16` 正式版已修复 `POLYSES1` `nvfp4` 共享前缀（51.7K 重启 `0.78s` 零乱码，`~29×`），`--park-checkpoints 2` 省 `45.3%` 停放内存（`1.83×`），冷启快 `20%–27%`，弹性 GPU 视觉快 `8.1×` 且平时 0 显存！ |
 
 ---
 
@@ -54,9 +54,9 @@
    * **现象**：传含中文字符的绝对路径（例如 `<盘符>:\<中文目录>\models\...`）时日志报 `DirectFile: cannot open ... (error 3); mapping the table instead`，导致 14.31 GiB PLE 被 `mmap` 拖入内存触发 `host RAM pressure`。
    * **根因**：`strata-poly.exe` 的 Windows `DirectFile` 使用了 ANSI `CreateFileA`，无法直接解析 UTF-8 非 ASCII 路径。
    * **修复**：`scripts/launch_polystrata.py` 强制以 `cwd=ROOT` 并传**纯 ASCII 相对路径**（`models/dealignai-Qwen4-35B-A3B-Q4_K_M.gguf`），实测成功启用 `PLE table read through the direct row reader`，空闲内存立刻多出 `+2.2 GiB` 且代码速度冲到 **`99.0 tok/s`**！
-3. **坑 ③：`--kv nvfp4` 下共享前缀磁盘快照 `POLYSES1` 重载损坏 Bug 与极端长思考循环（2026-12-19 修复）**
-   * **现象**：在 `--kv nvfp4` 下启用 `--shared-prefix-dir` 落盘后，跨会话重载 `POLYSES1` 共享前缀磁盘快照可能触发状态损坏；同时极端长推理场景偶发思考段死循环或未闭合 `<think>`。
-   * **修复**：`scripts/launch_polystrata.py` 在 `--kv nvfp4` 模式下默认保留 `--shared-prefix-mib 1024` 纯内存共享前缀并自动禁用 `--shared-prefix-dir`（仅在非 `nvfp4` 或显式传 `--shared-prefix-disk` 时落盘）；同时默认开启 PolyStrata 原生 `reasoning_loop_recovery: "wrap"`、`reasoning_close_retry: True` 与 `degenerate_loop_guard: True`（并保留默认 `--reasoning-budget 0` 不做全局硬截断）。
+3. **坑 ③：`--kv nvfp4` 下共享前缀磁盘快照 `POLYSES1` 重载损坏 Bug（旧 `rc.3`）与正式版 `poly.16` 修复（2026-12-19 → 2026-12-22）**
+   * **现象**：在旧版 `v0.2.20-poly.16-rc.3` 的 `--kv nvfp4` 下启用 `--shared-prefix-dir` 落盘后，跨会话重载 `POLYSES1` 快照可能触发状态损坏；同时极端长推理场景偶发思考段死循环或未闭合 `<think>`。
+   * **修复**：升级至官方正式版 **`v0.2.20-poly.16`** 后已实测修复 `POLYSES1` `nvfp4` 读盘（51.7K 重启零乱码），`scripts/launch_polystrata.py` 已默认开启 `--shared-prefix-dir`（可用 `--no-shared-prefix-disk` 为旧版 `rc.3` 关闭）；同时默认启用 `--park-checkpoints 2`（省 `45.3%` 停放内存）、弹性 GPU 1080p 视觉（`--vision elastic-gpu`）以及原生 `reasoning_loop_recovery: "wrap"`、`reasoning_close_retry: True`、`degenerate_loop_guard: True`。
 
 ---
 

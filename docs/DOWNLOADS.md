@@ -22,7 +22,7 @@
 
 | 组件 | 放置目录 | 官方下载入口 | 说明 |
 | :--- | :--- | :--- | :--- |
-| **PolyStrata Releases** | `bin/polystrata/` | [GitHub Releases](https://github.com/simplexai-labs/PolyStrata/releases)<br>已验证版本：[v0.2.20-poly.16-rc.3](https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.16-rc.3) | NVIDIA 需驱动支持 **CUDA 13.x**（建议 Driver ≥ `580`；AMD RX 9000 请按 [amd-rx9000-tuning-guide-zh.md](amd-rx9000-tuning-guide-zh.md) 下载对应 ROCm/HIP 构建包）。<br>1. 下载 Windows x64 CUDA 13 预编译包，解压出 `strata-poly.exe`、`strata-vision.exe`、`profiles\qwen4exp-40x256.prof`、`BUILD.json` 到 `bin/polystrata/`；<br>2. 从同版本 Release 源码包提取 `terminal/` 目录（含 `serve/server.py`、`serve/frontend.py`、`tools/strata_tokenizer.py`、`data/draft_vocab.bin`）放到 `bin/polystrata/terminal/`。 |
+| **PolyStrata Releases** | `bin/polystrata/` | [GitHub Releases](https://github.com/simplexai-labs/PolyStrata/releases)<br>已验证正式版：[v0.2.20-poly.16](https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.16) | NVIDIA 需驱动支持 **CUDA 13.x**（建议 Driver ≥ `580`；AMD RX 9000 请按 [amd-rx9000-tuning-guide-zh.md](amd-rx9000-tuning-guide-zh.md) 下载对应 ROCm/HIP 构建包）。<br>1. 下载 Windows x64 CUDA 13 预编译包，解压出 `strata-poly.exe`、`strata-vision.exe`、`profiles\qwen4exp-40x256.prof`、`BUILD.json` 到 `bin/polystrata/`（注意确认 `strata-vision.exe` 存在以启用弹性 GPU 1080p 视觉）；<br>2. 从同版本 Release 源码包提取 `terminal/` 目录（含 `serve/server.py`、`serve/frontend.py`、`tools/strata_tokenizer.py`、`data/draft_vocab.bin`）放到 `bin/polystrata/terminal/`。 |
 
 ### 2. 主力模型全套：`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`（放 `models/`，约 37 GB）
 

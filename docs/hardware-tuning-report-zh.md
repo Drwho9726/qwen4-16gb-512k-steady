@@ -1,6 +1,6 @@
 # 参考硬件测试配置与本地大模型优化档案
 
-> **记录日期**：2026-12-14（2026-12-17 增补 Gen 2/3；2026-12-18 增补 Gen 3.1–3.3 512K 全显存 `NVFP4` KV 突破；2026-12-19 增补 `POLYSES1` `nvfp4` 共享前缀防损坏与思考防循环加固）  
+> **记录日期**：2026-12-14（2026-12-17 增补 Gen 2/3；2026-12-18 增补 Gen 3.1–3.3 512K 全显存 `NVFP4` KV 突破；2026-12-19 增补思考防循环加固；2026-12-22 增补 Gen 3.4–3.6 官方正式版 `poly.16` + 停放瘦身 + 弹性 GPU 1080p 视觉实测）  
 > **作用**：归档在参考消费级桌面平台（单张 16GB NVIDIA 显卡 + 8 核桌面 CPU + 32GB DDR5 + NVMe SSD）上的实测显存账本、全量 A/B 吞吐榜单、Gen 3.3 512K 稳速突破细则与被证伪的伪优化方案，供跨机器调优对照（AMD RX 9000 与 NVIDIA RTX 50 专属延伸调优见 [amd-rx9000-tuning-guide-zh.md](amd-rx9000-tuning-guide-zh.md) 与 [nvidia-rtx50-tuning-guide-zh.md](nvidia-rtx50-tuning-guide-zh.md)）。
 
 > **2026-12-18 Gen 3.3 512K 全显存 `NVFP4` KV 突破摘要**：在 Gen 3 基础上叠加 Windows 异步 PLE 预取（`STRATA_QWEN4_PLE_AHEAD=1` + `4M` 热行缓存，比特级零漂移 `+8.4%`）+ 全 248K 无损草稿粗筛（`--draft-screen --draft-cache-boost 4`）+ `--vram-reserve-mib 832`，并将 KV 升级为原生未旋转 **`--ctx 524288 --kv nvfp4 --kv-block-cache 0`**（全显存动态 KV 池，彻底取消 5.3 GiB 锁页内存镜像并全程跑满融合 `STRATA_QSA_V3` Tensor Core 核）。参考 16GB RTX 4060 Ti 实测：空载内存直降 **`-5.95 GiB`** 至 **`9.77–10.27 GiB`**、0K 短代码 **`99.4–118.8 tok/s`**、中文思考 **`129.2 tok/s`**、488K 满载 **`1,759 pp/s` & `76.5–97.6 tok/s`**（`0` 次内存压力、跨 488K 严苛智力测试 **`15/15` 满分**、余显存 `782–910 MiB`），锁定 **`512K`** 为 16GB 单卡的精确物理甜点！
@@ -105,7 +105,34 @@
 | `1M nvfp4 + bc0` *(极限实测 `966K`)* | `9.83G` / `6,367` | `115.2` / — | `1,434 pp` / `40.9 tg` *(966K)* | `37.5 tok/s` *(966K 追问；注：250K–490K 段会掉至 `46.9–60.6`)* | `17.65G` / 余 `5.59G` | 4 次温和清缓（最低余 `3.90G`） | `10 / 11` *(4/4 大海捞针 & V1→V3 全对，无思考多算一次 10% 附加费)* |
 
 * **一键生产验收（`512K + nvfp4` 默认）**：`一键启动服务.bat` 冷启 **`21.9 s`** 就绪（引擎加载 `19.2 s`），`/health` 确认 `max_context = 524288, images = True`；多模态视觉 `strata-vision.exe`（CPU 27 层）**`2.54 s`** 准确识图；原生 Anthropic `/v1/messages` **`0.25 s`** 响应；冷启首轮 `smoke_test.py` **`99.40 tok/s`**；运行中余显存 **`782–855 MiB`**、进程内存 **`10.27 GiB`**。
-* **2026-12-19 稳定性加固**：`scripts/launch_polystrata.py` 在 `--kv nvfp4` 下默认保持 `--shared-prefix-mib 1024` 纯内存复用、自动关闭 `--shared-prefix-dir` 落盘以规避 PolyStrata `POLYSES1` 读盘损坏 Bug（支持 `--shared-prefix-disk` 按需开启，`q8_0` 等格式照常落盘）；同时默认启用 PolyStrata 原生 `reasoning_loop_recovery: "wrap"`、`reasoning_close_retry: True` 与 `degenerate_loop_guard: True`（并支持 `--reasoning-loop-recovery wrap|recover|stop|off` 与可选全局 `--reasoning-budget`，默认 `0` 不截断）。
+* **2026-12-19 稳定性加固**：默认启用 PolyStrata 原生 `reasoning_loop_recovery: "wrap"`、`reasoning_close_retry: True` 与 `degenerate_loop_guard: True`（支持 `--reasoning-loop-recovery wrap|recover|stop|off` 与可选全局 `--reasoning-budget`，默认 `0` 不截断）；旧版 `poly.16-rc.3` 曾需在 `--kv nvfp4` 下禁用 `--shared-prefix-dir`。
+* **2026-12-22 Gen 3.4 → Gen 3.6（官方正式版 `v0.2.20-poly.16` + 停放瘦身 + 弹性 GPU 1080p 视觉）**：
+  * **Gen 3.4（引擎升级）**：升级至官方正式版 `PolyStrata v0.2.20-poly.16`（`cuda 13.0`、`commit fceeef8f1690585e328ec9bfbfb4643c7b6b27b1`），恢复 `strata-vision.exe`；
+  * **Gen 3.5（无损停放与持久共享前缀）**：启用 **`--park-checkpoints 2`**（无损减少 **`45.3%`** 停放内存，16K 对话从 `557.7 MiB` 降至 `305.1 MiB`，2 GiB 内存多放 `1.83×` 条对话）并默认重新开启 **`--shared-prefix-dir`**（`POLYSES1` 51.7K 跨重启 **`0.78 s`** 零乱码恢复，相比重算 `22.8 s` 快 `~29×`；可用 `--no-shared-prefix-disk` 关闭）；
+  * **Gen 3.6（弹性按需 GPU 1080p 视觉 · 现役默认）**：启用 **`--vision elastic-gpu`**（`--vision-max-tokens 2048 --vision-elastic-mib 1472 --vision-idle-s 120`），纯文本平时 **0 显存占用**，发图按需借用 `1,472 MiB`，热图纯编码 **`0.48 s`（`45.6×`）**、端到端 **`2.95 s`（`8.1×`，同图缓存 `0.22 s`）**、冷启首图 **`19.31 - 19.79 s`（快 `24% - 26%`）**，闲置 `120 s` 自动卸载归还显存（驻留窗口内纯文字仅微降 `-4.3% ~ -4.8%`）；
+  * **Stage 0 (`rc.3`) → Stage 3 (`poly.16`) 全量实测对比**：
+
+| 领域 / 指标 | 升级前 (Stage 0) | 升级后 (现役 Stage 3) | 实测提升幅度 |
+| :--- | :---: | :---: | :--- |
+| **1080p 看图（纯编码）** | `21.7 - 22.3 s` (CPU) | **`0.48 s`** (GPU) | 快 **`45.6×`** (`-97.8%`) |
+| **1080p 看图（第 2 张+端到端）** | `23.88 s` | **`2.95 s`**（同图缓存 `0.22 s`） | 快 **`8.1×`** (`-87.6%`) |
+| **1080p 看图（第 1 张冷启）** | `26.00 s` | **`19.31 - 19.79 s`** | 快 **`24% - 26%`** |
+| **重启恢复 51.7K 长前缀** | 读盘乱码 / 重算 `22.8 s` | **`0.78 s`**（零乱码恢复） | TTFT 快 **`~29×`** |
+| **2 GiB 内存缓存容量（16K 对话）** | `557.7 MiB / 条` | **`305.1 MiB / 条`** | 省 **`45.3%`**（多放 **`1.83×`** 条） |
+| **引擎冷启动加载耗时** | `27.0 s` | **`19.6 - 21.6 s`** | 快 **`20% - 27%`** |
+| **引擎空载内存 (RSS)** | `11.51 GiB` | **`10.37 - 10.48 GiB`** | 省 **`~1.0 - 1.1 GiB`** |
+| **余显存（无图状态）** | `605 MiB` | **`623 - 836 MiB`** | **`+18 ~ +231 MiB`** |
+| **短代码 Decode (256 tok)** | `122.3 tok/s` | **`124.4 - 133.7 tok/s`** | **`+1.7% ~ +9.3%`** |
+| **中文解释 Decode (256 tok)** | `94.0 tok/s` | **`93.8 - 95.8 tok/s`** | 持平（`-0.2% ~ +1.9%`） |
+| **`high` 深度数学思考 Decode** | `118.9 tok/s` | **`126.0 - 133.2 tok/s`** | **`+6.0% ~ +12.0%`** |
+| **17K / 54K Prefill** | `2,048 tok/s` (17K) | `1,997-2,006` (17K) / **`2,161`** (54K) | 持平（54K Decode **`140.8 tok/s`**） |
+| **稳定性与防思考循环** | 假内存告警刷屏 / `rc.3` | **`#800 + #759 + #811 + wrap` 护栏** | 零误报、无弹窗闪框、防卡死循环 |
+| **智力 / OCR / 拒答率** | 基准满分 | **`5/5` 满分 · OCR 精确** | `0%` 降智、100% 无损 |
+
+  * **同日已验证并淘汰的负优化选项**（勿重复踩坑）：
+    1. `--stage-ring 1 --stage-next 1`：16GB 卡 17K Prefill 仅 `+0.4%`（噪音区间），多占 `0.22 GiB` 内存；
+    2. `--snap-dtype bf16`：虽多塞 `17` 个专家，但 Decode 低于默认 `f32`（`117.6 / 92.2` vs `124.4 / 93.8 tok/s`），且非严格逐位一致；
+    3. `Piggy12/Qwen4-35B-A3B-dmtp`（`q8`）：占用 `517–530 MiB` 显存（挤出 `301–309` 个专家）+ `+0.89 GiB` 内存，4 组调参均未赢现役 `12-07 dealignai-mtp + --draft-screen`。
 
 ---
 

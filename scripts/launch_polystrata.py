@@ -7,11 +7,11 @@ Key design guarantees (verified on reference 16GB NVIDIA GPU + 8-core CPU + 32GB
 2. Uses native unrotated --kv nvfp4 in full-VRAM dynamic --vram-pool (--kv-block-cache 0) at 512K (524288) context
    so ~6,373/10,496 Q4_K_M experts stay resident at short ctx, zero pinned-RAM KV mirror (idle RSS ~9.77 GiB, 0 RAM
    pressure at 490K), fused STRATA_QSA_V3 Tensor Core kernels stay enabled, and 488K tail decode runs 76-98 tok/s.
-   Shared prefix caching stays RAM-only under --kv nvfp4 by default to avoid PolyStrata's POLYSES1 disk-reload bug.
-3. Exposes native OpenAI (/v1/chat/completions, /v1/responses), Anthropic (/v1/messages for Claude Code),
-   Web Monitor UI (http://127.0.0.1:8090), Radix prefix reuse, 10 GiB NVMe async disk conversation cache,
-   native thinking loop recovery / close-retry / degenerate loop guard, lossless full-248K MTP draft screening
-   (--draft-screen + --draft-cache-boost 4), and CPU-offloaded vision.
+3. Exposes native OpenAI (/v1/chat/completions, /v1/responses), Anthropic (/v1/messages), Web Monitor UI
+   (http://127.0.0.1:8090), Radix prefix reuse, 10 GiB NVMe async disk conversation cache, --park-checkpoints 2
+   (~45.3% smaller parked RAM), PolyStrata v0.2.20-poly.16 POLYSES1 persistent shared prefix, native thinking
+   loop recovery / close-retry / degenerate loop guard, lossless full-248K MTP draft screening (--draft-screen +
+   --draft-cache-boost 4), and elastic on-demand GPU 1080p vision (0 VRAM idle, ~2.95s warm OCR, 120s auto-reclaim).
 """
 from __future__ import annotations
 
@@ -99,9 +99,9 @@ def ensure_profile() -> Path:
     return dst
 
 
-def should_use_shared_prefix_disk(*, shared_prefix_mib: int, kv: str, shared_prefix_disk: bool = False) -> bool:
-    """Persist shared-prefix cache on disk only when safe (disabled by default under --kv nvfp4)."""
-    return shared_prefix_mib > 0 and (shared_prefix_disk or kv != "nvfp4")
+def should_use_shared_prefix_disk(*, shared_prefix_mib: int, no_shared_prefix_disk: bool = False) -> bool:
+    """Persist shared-prefix cache on disk (fixed for --kv nvfp4 in PolyStrata v0.2.20-poly.16)."""
+    return shared_prefix_mib > 0 and not no_shared_prefix_disk
 
 
 def build_reasoning_guard_cfg(*, loop_recovery: str = "wrap", reasoning_budget: int = 0) -> dict:
@@ -116,6 +116,31 @@ def build_reasoning_guard_cfg(*, loop_recovery: str = "wrap", reasoning_budget: 
     return guard
 
 
+def build_vision_cfg(
+    *,
+    vision_mode: str = "elastic-gpu",
+    threads: int = 8,
+    vision_max_tokens: int = 2048,
+    vision_elastic_mib: int = 1472,
+    vision_idle_s: int = 120,
+    exe_vision: Path | str = EXE_VISION,
+) -> dict:
+    """Build PolyStrata vision configuration using pure ASCII relative model paths."""
+    vcfg: dict = {
+        "exe": str(exe_vision),
+        "mmproj": MMPROJ_REL,
+        "model": MODEL_REL,
+        "gpu": vision_mode in ("elastic-gpu", "gpu"),
+        "threads": threads,
+        "max_tokens": vision_max_tokens,
+    }
+    if vision_mode == "elastic-gpu":
+        vcfg["elastic"] = True
+        vcfg["elastic_mib"] = vision_elastic_mib
+        vcfg["elastic_idle_s"] = vision_idle_s
+    return vcfg
+
+
 def build_engine_args(
     *,
     ctx: int = 524288,
@@ -124,9 +149,10 @@ def build_engine_args(
     vram_reserve_mib: int = 832,
     threads: int = 8,
     conv_cache_mib: int = 2048,
+    park_checkpoints: int = 2,
     disk_cache_gib: float = 10.0,
     shared_prefix_mib: int = 1024,
-    shared_prefix_disk: bool = False,
+    no_shared_prefix_disk: bool = False,
     parallel: int = 1,
     ple_direct: bool = True,
     has_mtp: bool = True,
@@ -164,10 +190,11 @@ def build_engine_args(
             "--conversation-cache-disk-dir", CONV_DISK_REL,
             "--conversation-cache-disk-mib", str(int(disk_cache_gib * 1024)),
         ])
+        if park_checkpoints >= 2:
+            engine_args.extend(["--park-checkpoints", str(park_checkpoints)])
     use_shared_disk = should_use_shared_prefix_disk(
         shared_prefix_mib=shared_prefix_mib,
-        kv=kv,
-        shared_prefix_disk=shared_prefix_disk,
+        no_shared_prefix_disk=no_shared_prefix_disk,
     )
     if shared_prefix_mib > 0:
         engine_args.extend(["--shared-prefix-mib", str(shared_prefix_mib)])
@@ -187,7 +214,10 @@ def build_server_config(
     threads: int = 8,
     parallel: int = 1,
     has_vision: bool = False,
-    vision_gpu: bool = False,
+    vision_mode: str = "elastic-gpu",
+    vision_max_tokens: int = 2048,
+    vision_elastic_mib: int = 1472,
+    vision_idle_s: int = 120,
     reasoning_loop_recovery: str = "wrap",
     reasoning_budget: int = 0,
     exe_poly: Path | str = EXE_POLY,
@@ -225,15 +255,15 @@ def build_server_config(
             "min_p": 0.0,
         },
     }
-    if has_vision:
-        cfg["vision"] = {
-            "exe": str(exe_vision),
-            "mmproj": MMPROJ_REL,
-            "model": MODEL_REL,
-            "gpu": vision_gpu,
-            "threads": threads,
-            "max_tokens": 2048,
-        }
+    if has_vision and vision_mode != "off":
+        cfg["vision"] = build_vision_cfg(
+            vision_mode=vision_mode,
+            threads=threads,
+            vision_max_tokens=vision_max_tokens,
+            vision_elastic_mib=vision_elastic_mib,
+            vision_idle_s=vision_idle_s,
+            exe_vision=exe_vision,
+        )
     if parallel >= 2:
         cfg["parallel"] = parallel
     return cfg
@@ -296,16 +326,30 @@ def main() -> int:
     ap.add_argument("--vram-reserve-mib", type=int, default=832, help="VRAM reserved outside pool (leaves ~780-910 MiB real nvidia-smi free)")
     ap.add_argument("--threads", type=int, default=8, help="Physical CPU cores for non-VRAM experts (default: 8)")
     ap.add_argument("--conv-cache-mib", type=int, default=2048, help="RAM budget for parked conversations (MiB)")
+    ap.add_argument(
+        "--park-checkpoints",
+        type=int,
+        default=2,
+        help="Non-shared checkpoints kept per parked conversation (default 2: lossless, ~45%% smaller parked RAM; 0 keeps all)",
+    )
     ap.add_argument("--disk-cache-gib", type=float, default=10.0, help="Async NVMe disk conversation cache limit (GiB)")
     ap.add_argument("--shared-prefix-mib", type=int, default=1024, help="RAM budget for shared prefix cache (MiB)")
     ap.add_argument(
-        "--shared-prefix-disk",
+        "--no-shared-prefix-disk",
         action="store_true",
-        help="Opt-in persistent --shared-prefix-dir on disk (disabled by default under --kv nvfp4 due to PolyStrata POLYSES1 disk-reload corruption bug)",
+        help="Disable persistent --shared-prefix-dir on disk (enabled by default on PolyStrata v0.2.20-poly.16 where POLYSES1 nvfp4 reload is fixed)",
     )
     ap.add_argument("--ram-keep-gib", type=int, default=4, help="Host RAM safety floor kept free for Windows (GiB)")
     ap.add_argument("--parallel", type=int, default=1, help="Concurrent slots (default 1 single-channel max speed)")
-    ap.add_argument("--vision", choices=["cpu", "gpu", "off"], default="cpu", help="Vision encoder placement (default cpu: zero VRAM loss)")
+    ap.add_argument(
+        "--vision",
+        choices=["elastic-gpu", "cpu", "gpu", "off"],
+        default="elastic-gpu",
+        help="Vision encoder placement (default elastic-gpu: 0 VRAM on text-only, on-demand 1080p GPU encode, auto-reclaims after idle)",
+    )
+    ap.add_argument("--vision-max-tokens", type=int, default=2048, help="Max vision tokens per image (default 2048: crisp 1080p)")
+    ap.add_argument("--vision-elastic-mib", type=int, default=1472, help="Temporary VRAM borrowed by elastic GPU vision (default 1472 MiB)")
+    ap.add_argument("--vision-idle-s", type=int, default=120, help="Idle seconds before elastic vision unloads and returns VRAM (default 120)")
     ap.add_argument(
         "--draft-mode",
         choices=["screen", "vocab", "none"],
@@ -363,8 +407,7 @@ def main() -> int:
     threads = max(1, args.threads)
     use_shared_prefix_disk = should_use_shared_prefix_disk(
         shared_prefix_mib=args.shared_prefix_mib,
-        kv=args.kv,
-        shared_prefix_disk=args.shared_prefix_disk,
+        no_shared_prefix_disk=args.no_shared_prefix_disk,
     )
 
     engine_args = build_engine_args(
@@ -374,9 +417,10 @@ def main() -> int:
         vram_reserve_mib=args.vram_reserve_mib,
         threads=threads,
         conv_cache_mib=args.conv_cache_mib,
+        park_checkpoints=args.park_checkpoints,
         disk_cache_gib=args.disk_cache_gib,
         shared_prefix_mib=args.shared_prefix_mib,
-        shared_prefix_disk=args.shared_prefix_disk,
+        no_shared_prefix_disk=args.no_shared_prefix_disk,
         parallel=args.parallel,
         ple_direct=not args.no_ple_direct,
         has_mtp=has_mtp,
@@ -392,14 +436,17 @@ def main() -> int:
         threads=threads,
         parallel=args.parallel,
         has_vision=has_vision,
-        vision_gpu=args.vision == "gpu",
+        vision_mode=args.vision,
+        vision_max_tokens=args.vision_max_tokens,
+        vision_elastic_mib=args.vision_elastic_mib,
+        vision_idle_s=args.vision_idle_s,
         reasoning_loop_recovery=args.reasoning_loop_recovery,
         reasoning_budget=args.reasoning_budget,
     )
 
     print("=== PolyStrata + dealignai Qwen4-35B-A3B Q4_K_M 调度计划 ===")
     print(f"  当前可用显存 / 内存 : {res['vram_free_mib']} MiB / {res['ram_avail_gib']} GiB (总内存 {res['ram_total_gib']} GiB)")
-    print(f"  推理引擎 / 底座模型 : PolyStrata v0.2.20-poly.16-rc.3 | {MODEL_REL} (34.88 GiB Q4_K_M)")
+    print(f"  推理引擎 / 底座模型 : PolyStrata v0.2.20-poly.16 | {MODEL_REL} (34.88 GiB Q4_K_M)")
     kv_desc = (
         f"{args.kv} + 块缓存 {args.kv_block_cache}"
         if (args.kv_block_cache > 0 and args.ctx > 32768)
@@ -421,7 +468,15 @@ def main() -> int:
     else:
         mtp_desc = f"12-07 Q4_K_M + 全词表精确打分 + Boost {args.draft_cache_boost:g}x"
     print(f"  显存池与 PLE 策略   : --vram-pool --vram-reserve-mib {args.vram_reserve_mib} | PLE={ple_desc} | CPU 线程 {threads}")
-    print(f"  投机解码 / 视觉能力 : MTP={mtp_desc} | 图像={'CPU (零显存占用)' if (has_vision and args.vision == 'cpu') else ('GPU' if has_vision else '关闭')}")
+    if not has_vision:
+        vis_desc = "关闭"
+    elif args.vision == "elastic-gpu":
+        vis_desc = f"弹性 GPU ({args.vision_max_tokens} tok/1080p, 平时0显存, 按需借{args.vision_elastic_mib} MiB, 闲置{args.vision_idle_s}s归还)"
+    elif args.vision == "gpu":
+        vis_desc = f"常驻 GPU ({args.vision_max_tokens} tok)"
+    else:
+        vis_desc = f"CPU ({args.vision_max_tokens} tok, 零显存占用)"
+    print(f"  投机解码 / 视觉能力 : MTP={mtp_desc} | 图像={vis_desc}")
     loop_desc = (
         f"开启 ({args.reasoning_loop_recovery} + close_retry + degenerate_guard)"
         if args.reasoning_loop_recovery != "off"
@@ -429,12 +484,13 @@ def main() -> int:
     )
     budget_desc = f"{args.reasoning_budget} tokens" if args.reasoning_budget > 0 else "无全局上限 (客户端可按需覆盖)"
     print(f"  思考防循环与预算    : {loop_desc} | 思考预算={budget_desc}")
+    park_desc = f"停放保留 {args.park_checkpoints} 检查点" if args.park_checkpoints >= 2 else "停放保留全部检查点"
     sp_desc = (
-        f"共享前缀 {args.shared_prefix_mib} MiB ({'RAM+磁盘' if use_shared_prefix_disk else '纯内存·规避nvfp4读盘Bug'})"
+        f"共享前缀 {args.shared_prefix_mib} MiB ({'RAM+磁盘·poly.16已修复' if use_shared_prefix_disk else '纯内存'})"
         if args.shared_prefix_mib > 0
         else "共享前缀关闭"
     )
-    print(f"  前缀与磁盘多级缓存  : Radix 前缀复用 + RAM 停放 {args.conv_cache_mib} MiB + {sp_desc} + NVMe 会话缓存 {args.disk_cache_gib:.1f} GiB")
+    print(f"  前缀与磁盘多级缓存  : Radix 前缀复用 + RAM 停放 {args.conv_cache_mib} MiB ({park_desc}) + {sp_desc} + NVMe 会话缓存 {args.disk_cache_gib:.1f} GiB")
     print(f"  对外接口 (无代理直连): http://{args.host}:{args.port} (OpenAI /v1 + Anthropic /v1/messages + 监控看板)")
 
     if args.dry_run:

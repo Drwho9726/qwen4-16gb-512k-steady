@@ -1,7 +1,7 @@
 # 人类零基础部署指南（无需任何 AI，照着双击就能跑）
 
 > **适合人群**：电脑上**没有 AI 编程助手**，或者不想折腾复杂命令行，只想按步骤把这套 **Qwen4-35B-A3B 满血 Q4_K_M 零拒答 + 512K 全段稳速不掉速长上下文 + 图像理解 + 原生 OpenAI/Anthropic** 本地大模型跑起来的普通用户。
-> **当前现役方案（Gen 3.3）**：`PolyStrata v0.2.20-poly.16-rc.3` 引擎 + `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`（`Q4_K_M` 满血 4-bit，中文 10 模型 Q4 榜第一、参考平台 16 轮中文/思考/NSFW 提示词 **`0/16` 拒答、`0/16` 说教**，16GB 卡短中对话 **`99–129 tok/s`**、488K 满载依然 **`76–98 tok/s`** 且跨 488K 严苛智力测试 `15/15` 满分）。
+> **当前现役方案（Gen 3.6）**：官方正式版 `PolyStrata v0.2.20-poly.16` 引擎 + `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`（`Q4_K_M` 满血 4-bit，中文 10 模型 Q4 榜第一、参考平台 16 轮中文/思考/NSFW 提示词 **`0/16` 拒答、`0/16` 说教**，16GB 卡短中对话 **`99–129 tok/s`**、488K 满载依然 **`76–98 tok/s`** 且跨 488K 严苛智力测试 `15/15` 满分，默认弹性 GPU 1080p 视觉热图 **`2.95s`**）。
 > **操作难度**：只要会下载文件、解压压缩包、双击 `.bat` 文件就能完成！
 
 ---
@@ -42,7 +42,7 @@
 
 | 编号 | 文件名 | 必须放到哪个文件夹 | 大小核对 | 获取方式与直链 |
 | :---: | :--- | :--- | :---: | :--- |
-| **1** | `strata-poly.exe`、`strata-vision.exe`、`profiles\qwen4exp-40x256.prof`、`terminal\` | `bin\polystrata\` | 解压后完整目录 | 打开 [PolyStrata Releases](https://github.com/simplexai-labs/PolyStrata/releases)（已验证版本：[v0.2.20-poly.16-rc.3](https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.16-rc.3)），下载 Windows x64 CUDA 13 预编译包与同版本源码包中的 `terminal/` 目录，解压到 **`bin\polystrata\`** |
+| **1** | `strata-poly.exe`、`strata-vision.exe`、`profiles\qwen4exp-40x256.prof`、`terminal\` | `bin\polystrata\` | 解压后完整目录 | 打开 [PolyStrata Releases](https://github.com/simplexai-labs/PolyStrata/releases)（已验证正式版：[v0.2.20-poly.16](https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.16)），下载 Windows x64 CUDA 13 预编译包与同版本源码包中的 `terminal/` 目录，解压到 **`bin\polystrata\`** |
 | **2** | `dealignai-Qwen4-35B-A3B-Q4_K_M.gguf`（主模型）<br>`dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf`（12-07 草稿头） | `models\` | `34.88 GiB` + `1.21 GiB` | **方法 A（推荐，自动断点续传 + SHA256 + MTP 头部修正）**：<br>`python .\scripts\download_model.py --workers 16 --proxy system`<br>**方法 B（无代理/国内镜像）**：<br>`python .\scripts\download_model.py --workers 16 --proxy none --mirror`<br>**方法 C（手动浏览器/IDM 下载）**：全部官方与国内直链及手动去尾维命令见 [DOWNLOADS.md](DOWNLOADS.md) |
 | **3** | `mmproj-Qwen4-35B-A3B-BF16.gguf` *(无损看图投影器，可选)* | `models\` | `0.84 GiB` *(902,822,208 字节)* | 同上（`download_model.py` 默认自动随主模型一并下载）；直链见 [DOWNLOADS.md](DOWNLOADS.md) |
 | **4** | `bin\llama.cpp\` 与 `bin\ffmpeg\` *(均可选，备用回溯用)* | `bin\llama.cpp\`<br>`bin\ffmpeg\` | 可留空 | 日常主力 `PolyStrata` **不需要**这两项；仅当你需回溯历史 Gen 2 引擎或视频抽帧时才需要（直链见 [DOWNLOADS.md](DOWNLOADS.md)） |
@@ -101,7 +101,7 @@
 | **模型 ID** | **`Qwen4-35B-A3B-Uncensored`** | 点客户端里的“获取可用模型”也能自动拉到 |
 | **上下文窗口** | **`524288`** *(或 `512K`)* | 512K 全显存动态 NVFP4 KV 单通道独占，488K 满载依然 `1,759 pp/s` & `76–98 tok/s` 稳跑零内存压力 |
 | **最大输出 Token 数** | **`65536`** *(64K，保最大历史容量)* 或 **`131072`** *(128K，防 `Max/xhigh` 超长思考截断)* | 与输入共享 512K 总窗口，服务端默认 `fit_max_tokens=True` 自动贴合绝不爆显存（**不要填 256K**，否则 Agent 会提前触发 `/compact`） |
-| **输入类型** | 勾选 **文本 + 图片** | 视觉编码器由 CPU 按需启动（120 秒无图自动释放），不抢占主模型显存 |
+| **输入类型** | 勾选 **文本 + 图片** | 默认弹性按需 GPU 1080p 视觉（平时 0 显存，发图按需借用 `1,472 MiB`，闲置 120 秒自动归还） |
 | **推理等级（思考强度）** | 开启开关；`low`→`low`、`medium/high`→`high`、`max/xhigh`→`xhigh` | 服务端已自动完成 `Off/Low/Medium/High/Max` 映射 |
 
 ---

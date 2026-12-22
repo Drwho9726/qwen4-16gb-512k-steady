@@ -2,6 +2,20 @@
 
 所有重要变更记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.4.0] - 2026-12-22
+
+### Added
+
+- **弹性按需 GPU 1080p 视觉（Gen 3.6 默认）**：`scripts/launch_polystrata.py` 默认视觉模式切换为 **`--vision elastic-gpu`**（新增 `--vision-max-tokens 2048`、`--vision-elastic-mib 1472`、`--vision-idle-s 120` 与可测 `build_vision_cfg()`），纯文本平时 **0 显存占用**，发图按需借用 `1,472 MiB`，热图纯编码 **`0.48 s`（`45.6×`）**、端到端 **`2.95 s`（`8.1×`，同图缓存 `0.22 s`）**、首图冷启 **`19.31 - 19.79 s`（快 `24% - 26%`）**，闲置 `120 s` 自动卸载归还显存（保留 `cpu` / `gpu` / `off` 选项）。
+- **无损停放检查点瘦身（Gen 3.5 默认）**：新增 **`--park-checkpoints 2`**（`0` 保留全部），16K 对话从 `557.7 MiB` 降至 **`305.1 MiB`**（省 **`45.3%`**，2 GiB 内存多放 **`1.83×`** 条对话）。
+- **实测对比榜单入档**：在 `README.md`、`README_EN.md`、`docs/hardware-tuning-report-zh.md` 与 `docs/model-evolution-archive-zh.md` 补全 Stage 0 (`rc.3`) → Stage 3 (`poly.16`) 14 项指标对照表及 `Gen 2 → Gen 3.0 → Gen 3.6` 大周期累计提升表（冷启动 `27.0 s → 19.6–21.6 s` 快 `20%–27%`、空载内存 `11.51 → 10.37–10.48 GiB`、短代码 `124.4–133.7 tok/s`、`high` 数学思考 `126.0–133.2 tok/s`、54K Prefill `2,161 tok/s` / Decode `140.8 tok/s`、跨重启 51.7K 长前缀 `0.78 s` 快 `~29×`）。
+
+### Changed
+
+- **升级至官方正式版 `PolyStrata v0.2.20-poly.16`（Gen 3.4）**：正式版已修复 `--kv nvfp4` 下 `POLYSES1` 共享前缀磁盘重载损坏 Bug（51.7K 重启 `0.78 s` 零乱码，相比重算 `22.8 s` 快 `~29×`），`scripts/launch_polystrata.py` 默认重新开启 `--shared-prefix-dir` 持久化并将开关调整为 `--no-shared-prefix-disk`（回退旧版 `rc.3` 时传参关闭）。
+- **增补 3 项已证伪方案档案**：在 `docs/hardware-tuning-report-zh.md` 记录淘汰 `--stage-ring 1 --stage-next 1`、`--snap-dtype bf16` 与 `Piggy12/Qwen4-35B-A3B-dmtp`（`q8`）的实测证据，避免重复踩坑。
+- **保留开源仓既有更新**：完整保留 `MITNC-1.0` 许可标识与 `OpenCode` 关联开源生态集成说明；同步更新 `README.md`、`README_EN.md`、`AGENTS.md`、`CLAUDE.md`、`docs/DOWNLOADS.md`、`docs/SCOPE.md`、`docs/deployment-guide-zh.md`、`docs/model-evolution-archive-zh.md`、`NOTICE.md`、`pyproject.toml`、`CITATION.cff` 与单元测试。
+
 ## [0.3.1] - 2026-12-19
 
 ### Fixed

@@ -65,13 +65,14 @@ def _read_gguf_descriptors_and_payload(data: bytes) -> tuple[list[tuple[bytes, l
     return tensors, data[data_off:]
 
 
-def test_polystrata_default_gen33_512k_nvfp4_and_ascii_relative_paths() -> None:
+def test_polystrata_default_gen36_512k_nvfp4_and_ascii_relative_paths() -> None:
     args = lp.build_engine_args()
     path_flags = {
         "--model",
         "--expert-profile",
         "--draft-model",
         "--conversation-cache-disk-dir",
+        "--shared-prefix-dir",
     }
     seen_flags = set()
     for i, tok in enumerate(args):
@@ -82,9 +83,8 @@ def test_polystrata_default_gen33_512k_nvfp4_and_ascii_relative_paths() -> None:
             assert ":" not in val, f"Drive letter colon found in relative path for {tok}: {val!r}"
             assert not val.startswith(("/", "\\")), f"Absolute path passed for {tok}: {val!r}"
     assert seen_flags == path_flags
-    assert "--shared-prefix-mib" in args
-    # Under --kv nvfp4, --shared-prefix-dir must stay disabled by default to avoid POLYSES1 disk-reload corruption
-    assert "--shared-prefix-dir" not in args
+    assert args[args.index("--shared-prefix-mib") + 1] == "1024"
+    assert args[args.index("--park-checkpoints") + 1] == "2"
     assert args[args.index("--max-context") + 1] == "524288"
     assert args[args.index("--kv") + 1] == "nvfp4"
     assert args[args.index("--vram-reserve-mib") + 1] == "832"
@@ -197,35 +197,56 @@ def test_polystrata_reasoning_guard_cfg_defaults_and_overrides() -> None:
     assert "reasoning_budget_tokens" not in cfg_recover
 
 
-def test_polystrata_shared_prefix_disk_opt_in_and_server_config() -> None:
-    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=1024, kv="nvfp4", shared_prefix_disk=False) is False
-    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=1024, kv="nvfp4", shared_prefix_disk=True) is True
-    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=1024, kv="q8_0", shared_prefix_disk=False) is True
-    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=0, kv="q8_0", shared_prefix_disk=True) is False
+def test_polystrata_shared_prefix_disk_opt_out_and_park_checkpoints_and_vision() -> None:
+    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=1024, no_shared_prefix_disk=False) is True
+    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=1024, no_shared_prefix_disk=True) is False
+    assert lp.should_use_shared_prefix_disk(shared_prefix_mib=0, no_shared_prefix_disk=False) is False
 
-    args_opt_in = lp.build_engine_args(kv="nvfp4", shared_prefix_mib=1024, shared_prefix_disk=True)
-    assert "--shared-prefix-dir" in args_opt_in
-    sp_val = args_opt_in[args_opt_in.index("--shared-prefix-dir") + 1]
-    assert sp_val.isascii() and ":" not in sp_val and not sp_val.startswith(("/", "\\"))
+    args_opt_out = lp.build_engine_args(kv="nvfp4", shared_prefix_mib=1024, no_shared_prefix_disk=True, park_checkpoints=0)
+    assert "--shared-prefix-mib" in args_opt_out
+    assert "--shared-prefix-dir" not in args_opt_out
+    assert "--park-checkpoints" not in args_opt_out
 
-    args_disabled = lp.build_engine_args(kv="q8_0", shared_prefix_mib=0, shared_prefix_disk=True)
+    args_disabled = lp.build_engine_args(kv="q8_0", shared_prefix_mib=0, no_shared_prefix_disk=False)
     assert "--shared-prefix-mib" not in args_disabled
     assert "--shared-prefix-dir" not in args_disabled
 
-    cfg = lp.build_server_config(
-        engine_args=args_opt_in,
+    cfg_elastic = lp.build_server_config(
+        engine_args=lp.build_engine_args(),
         reasoning_loop_recovery="wrap",
         reasoning_budget=0,
         parallel=2,
         has_vision=True,
-        vision_gpu=False,
+        vision_mode="elastic-gpu",
+        vision_max_tokens=2048,
+        vision_elastic_mib=1472,
+        vision_idle_s=120,
     )
-    assert cfg["reasoning_loop_recovery"] == "wrap"
-    assert cfg["reasoning_close_retry"] is True
-    assert cfg["degenerate_loop_guard"] is True
-    assert "reasoning_budget_tokens" not in cfg
-    assert cfg["parallel"] == 2
-    assert cfg["vision"]["gpu"] is False
+    assert cfg_elastic["reasoning_loop_recovery"] == "wrap"
+    assert cfg_elastic["reasoning_close_retry"] is True
+    assert cfg_elastic["degenerate_loop_guard"] is True
+    assert "reasoning_budget_tokens" not in cfg_elastic
+    assert cfg_elastic["parallel"] == 2
+    assert cfg_elastic["vision"]["gpu"] is True
+    assert cfg_elastic["vision"]["elastic"] is True
+    assert cfg_elastic["vision"]["elastic_mib"] == 1472
+    assert cfg_elastic["vision"]["elastic_idle_s"] == 120
+    assert cfg_elastic["vision"]["max_tokens"] == 2048
+
+    cfg_cpu = lp.build_server_config(
+        engine_args=lp.build_engine_args(),
+        has_vision=True,
+        vision_mode="cpu",
+    )
+    assert cfg_cpu["vision"]["gpu"] is False
+    assert "elastic" not in cfg_cpu["vision"]
+
+    cfg_off = lp.build_server_config(
+        engine_args=lp.build_engine_args(),
+        has_vision=True,
+        vision_mode="off",
+    )
+    assert "vision" not in cfg_off
 
 
 def test_squeeze_mtp_header_strips_trailing_ones_losslessly(work_dir: Path) -> None:

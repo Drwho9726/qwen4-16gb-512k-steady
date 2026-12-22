@@ -8,9 +8,9 @@ Single-16GB consumer GPU deployment & tuning stack for **Qwen4-35B-A3B Q4_K_M** 
 
 ---
 
-## Sustained 512K Benchmark Highlights (Gen 3.3 Active Stack)
+## Sustained 512K Benchmark Highlights (Gen 3.6 Active Stack)
 
-> **Reference consumer desktop:** Windows 11 Pro 64-bit, NVIDIA RTX 4060 Ti 16GB (Ada `sm_89`, `288 GB/s`, PCIe 4.0 x8), AMD Ryzen 7 9700X (8C/16T), 32 GB DDR5-6000, NVMe SSD, running `PolyStrata v0.2.20-poly.16-rc.3` with `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF` (`Q4_K_M` + 12-07 `mtp-Q4_K_M` + `mmproj-BF16`). Full evolution history, avoidance list, and `200K / 256K / 384K / 512K / 1M` A/B logs are in [docs/model-evolution-archive-zh.md](docs/model-evolution-archive-zh.md) and [docs/hardware-tuning-report-zh.md](docs/hardware-tuning-report-zh.md).
+> **Reference consumer desktop:** Windows 11 Pro 64-bit, NVIDIA RTX 4060 Ti 16GB (Ada `sm_89`, `288 GB/s`, PCIe 4.0 x8), AMD Ryzen 7 9700X (8C/16T), 32 GB DDR5-6000, NVMe SSD, running official **`PolyStrata v0.2.20-poly.16`** with `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF` (`Q4_K_M` + 12-07 `mtp-Q4_K_M` + `mmproj-BF16`). Full evolution history, avoidance list, and `200K / 256K / 384K / 512K / 1M` A/B logs are in [docs/model-evolution-archive-zh.md](docs/model-evolution-archive-zh.md) and [docs/hardware-tuning-report-zh.md](docs/hardware-tuning-report-zh.md).
 
 | Context Depth | Prefill | Decode / Sustained Follow-up | Host RSS & RAM Pressure | Verification |
 | :---: | :---: | :---: | :---: | :---: |
@@ -21,11 +21,45 @@ Single-16GB consumer GPU deployment & tuning stack for **Qwen4-35B-A3B Q4_K_M** 
 | **385K** | **`1,893 pp/s`** | **`94.9 tok/s`** | `0` pressure | `14/14` (100%) long-context checks |
 | **488K (512K window)** | **`1,759 pp/s`** | **`97.6`** / follow-up **`85.5`** / 2K thinking bugfix **`75.8–78.8 tok/s`** | **`15.45 GiB`** (`8.98 GiB` RAM free · **`0`** pressure) | **`15 / 15` (100%)** strict needle + multi-hop + bugfix suite |
 
+### Stage 0 (`poly.16-rc.3`) → Stage 3 (`poly.16` GA) Measured Gains
+
+> **Takeaway:** On a bandwidth-bound 288 GB/s RTX 4060 Ti 16GB, **Gen 3.6 (`v0.4.0` / `PolyStrata v0.2.20-poly.16`)** closes all 5 daily UX bottlenecks losslessly: **1080p vision (`8.1×` e2e / `45.6×` encode), 51.7K restart prefix reload (`~29×`), 2 GiB parked-RAM capacity (`1.83×`), engine cold start (`-20% to -27%`), and thinking/memory stability**.
+
+| Metric | Before (Stage 0 / `rc.3`) | After (Gen 3.6 / `poly.16`) | Gain |
+| :--- | :---: | :---: | :--- |
+| **1080p Vision (encode only)** | `21.7 - 22.3 s` (CPU) | **`0.48 s`** (GPU) | **`45.6×`** faster (`-97.8%`) |
+| **1080p Vision (warm e2e, 2nd+ image)** | `23.88 s` | **`2.95 s`** (cached `0.22 s`) | **`8.1×`** faster (`-87.6%`) |
+| **1080p Vision (1st cold image)** | `26.00 s` | **`19.31 - 19.79 s`** | **`24% - 26%`** faster |
+| **Restart Reload (51.7K shared prefix)** | Corrupted / recompute `22.8 s` | **`0.78 s`** (clean) | **`~29×`** faster TTFT |
+| **2 GiB Parked Cache (16K convs)** | `557.7 MiB / conv` | **`305.1 MiB / conv`** | **`-45.3%`** (`1.83×` more convs) |
+| **Engine Cold Start Load** | `27.0 s` | **`19.6 - 21.6 s`** | **`20% - 27%`** faster |
+| **Idle Engine RSS** | `11.51 GiB` | **`10.37 - 10.48 GiB`** | **`~1.0 - 1.1 GiB`** less RAM |
+| **Free VRAM (idle, no image)** | `605 MiB` | **`623 - 836 MiB`** | **`+18 to +231 MiB`** headroom |
+| **Short Code Decode (256 tok)** | `122.3 tok/s` | **`124.4 - 133.7 tok/s`** | **`+1.7% to +9.3%`** |
+| **ZH Explanation Decode (256 tok)** | `94.0 tok/s` | **`93.8 - 95.8 tok/s`** | Flat (`-0.2% to +1.9%`) |
+| **`high` Math Thinking Decode** | `118.9 tok/s` | **`126.0 - 133.2 tok/s`** | **`+6.0% to +12.0%`** |
+| **17K / 54K Prefill** | `2,048 tok/s` (17K) | `1,997-2,006` (17K) / **`2,161`** (54K) | Flat (54K decode **`140.8 tok/s`**) |
+| **Stability & Loop Guard** | False RAM warnings / `rc.3` | **`#800 + #759 + #811 + wrap`** | Zero false alarms, no runaway loops |
+| **Quality / OCR / Refusals** | Baseline 100% | **`5/5` · exact OCR** | 0% degradation, lossless |
+
+*Note: Within the 120s idle window after an image request, elastic GPU vision lowers text-only decode slightly (`-4.3% to -4.8%`), then unloads automatically and returns 100% of borrowed VRAM to the LLM.*
+
+### Full-Cycle Evolution (`llama.cpp` 3-bit → `PolyStrata rc.3` → `poly.16` 512K)
+
+| Metric | Gen 2 (`llama.cpp` + 3-bit) | Gen 3.0 (`PolyStrata rc.3` · 200K) | Gen 3.6 (`poly.16` · 512K) | Total Gain |
+| :--- | :---: | :---: | :---: | :--- |
+| **Model Quantization** | 3-bit `SMX3_XL` | `Q4_K_M` (full Q4) | **`Q4_K_M`** (full Q4) | Full precision tier up |
+| **Context Window** | `200K` | `200K` | **`512K`** (full-VRAM `NVFP4`) | **`2.56×`** capacity |
+| **Python Code Generation** | `62.0 - 66.9 tok/s` | `89.6 - 98.9 tok/s` | **`111.5 - 133.7 tok/s`** | **`~2.0×`** faster |
+| **1080p Vision (warm GPU)** | `~2.5 s` (layer-split cost) | `~22 - 24 s` (CPU) | **`2.95 s`** (0 VRAM idle) | Both fast & 0 idle cost |
+| **488K Loaded Follow-up** | Not supported | Not supported | **`76.5 - 97.6 tok/s`** | Smooth at ~500K |
+| **ZH Sensitive Refusals** | `0/14` (some truncated) | `0/16` (all complete) | **`0/16` hard · `0/16` preach** | Consistently 0 refusals |
+
 ### Key Engineering Pillars
 * **Full-VRAM Dynamic `NVFP4` KV (No Slowdown at 488K):** `scripts/launch_polystrata.py` defaults to `--ctx 524288 --kv nvfp4 --kv-block-cache 0 --vram-pool --vram-reserve-mib 832`. Native unrotated `NVFP4-G16` cuts 512K KV by **47.1%** (~`2.6 GiB` full), eliminating the 5.3 GiB pinned-RAM mirror (dropping idle RSS by **`-5.95 GiB`**), avoiding PCIe cold-KV fetches, keeping fused `STRATA_QSA_V3` Tensor Core kernels active, and doubling 488K tail decode speed.
 * **Bit-Exact Windows Async PLE Prefetch + Pure ASCII Relative Paths:** Launches `strata-poly.exe` with `cwd=ROOT` and **pure ASCII relative paths** (preventing Windows `CreateFileA` `error 3` fallback to `mmap` on non-ASCII paths), and enables Windows opt-in **`STRATA_QWEN4_PLE_AHEAD=1`** + **`STRATA_PLE_CACHE_ROWS=4194304`** (~400 MB hot-row cache), bit-exact verified under `STRATA_FREEZE_EXPERTS=1` (+8.4% speedup).
 * **Lossless Full-248K MTP Draft Screening:** Normalizes the 12-07 `dealignai-mtp-Q4_K_M` header via lossless `squeeze_mtp_header()` and runs `--draft-screen --draft-cache-boost 4` (2-bit shortlist + exact rescoring over all 248K tokens without touching target `output.weight`), maintaining **`71.4%–82.9%`** MTP acceptance even at 488K context.
-* **Native OpenAI + Anthropic APIs, Thinking Loop Guard, CPU Vision & Multi-GPU Guides:** Single port `http://127.0.0.1:8090` serves OpenAI (`/v1/chat/completions`, `/v1/responses`), native Anthropic (`/v1/messages` for Claude Code), Web Monitor UI, PolyStrata native thinking loop protection (`reasoning_loop_recovery: "wrap"`, `reasoning_close_retry`, `degenerate_loop_guard`, optional `--reasoning-budget` defaulting to `0` unlimited), Radix + RAM-only shared prefix cache under `--kv nvfp4` (skipping `--shared-prefix-dir` disk persistence by default to avoid PolyStrata's `POLYSES1` disk-reload corruption bug; opt-in via `--shared-prefix-disk`) + `10 GiB` NVMe async disk conversation cache, and on-demand CPU vision (`strata-vision.exe`). Includes dedicated tuning guides for **AMD RX 9000 (RDNA 4)** and **NVIDIA RTX 50 (Blackwell)**, plus a retained pure-Python `llama.cpp` fallback gateway (`scripts/cache_proxy.py`, `scripts/cache_manager.py`, `scripts/smart_launch.py`).
+* **Native OpenAI + Anthropic APIs, Thinking Loop Guard, Elastic GPU 1080p Vision & Multi-GPU Guides:** Single port `http://127.0.0.1:8090` serves OpenAI (`/v1/chat/completions`, `/v1/responses`), native Anthropic (`/v1/messages`), Web Monitor UI, PolyStrata native thinking loop protection (`reasoning_loop_recovery: "wrap"`, `reasoning_close_retry`, `degenerate_loop_guard`, optional `--reasoning-budget` defaulting to `0` unlimited), Radix + `--park-checkpoints 2` (**`~45.3%`** smaller parked RAM) + persistent `POLYSES1` `--shared-prefix-dir` (fixed in official `poly.16`; opt out via `--no-shared-prefix-disk`) + `10 GiB` NVMe async disk conversation cache, and default **elastic on-demand GPU 1080p vision** (`--vision elastic-gpu`: **0 VRAM on text-only**, borrows `1,472 MiB` on demand, **`2.95s` warm OCR / `8.1×` faster**, auto-reclaims after `120s` idle). Includes dedicated tuning guides for **AMD RX 9000 (RDNA 4)** and **NVIDIA RTX 50 (Blackwell)**, plus a retained pure-Python `llama.cpp` fallback gateway (`scripts/cache_proxy.py`, `scripts/cache_manager.py`, `scripts/smart_launch.py`).
 
 ---
 
@@ -35,7 +69,7 @@ This repository contains **zero** model weights, binaries, caches, or local back
 
 | Asset | Destination | Size | Direct Link / Source |
 | :--- | :--- | :---: | :--- |
-| **PolyStrata Engine (`v0.2.20-poly.16-rc.3`)** | `bin/polystrata/` | Prebuilt CUDA 13 + `terminal/` | [GitHub Releases](https://github.com/simplexai-labs/PolyStrata/releases) / [v0.2.20-poly.16-rc.3](https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.16-rc.3) |
+| **PolyStrata Engine (`v0.2.20-poly.16` GA)** | `bin/polystrata/` | Prebuilt CUDA 13 + `terminal/` | [GitHub Releases](https://github.com/simplexai-labs/PolyStrata/releases) / [v0.2.20-poly.16](https://github.com/simplexai-labs/PolyStrata/releases/tag/v0.2.20-poly.16) |
 | **Main Model** (`dealignai-Qwen4-35B-A3B-Q4_K_M.gguf`) | `models/` | `34.88 GiB` | [Hugging Face](https://huggingface.co/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF/resolve/main/Qwen4-35B-A3B-Q4_K_M.gguf) \| [hf-mirror](https://hf-mirror.com/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF/resolve/main/Qwen4-35B-A3B-Q4_K_M.gguf) |
 | **12-07 MTP Drafter** (`dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf`) | `models/` | `1.21 GiB` | [Hugging Face](https://huggingface.co/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF/resolve/main/mtp-Qwen4-35B-A3B-Q4_K_M.gguf) \| [hf-mirror](https://hf-mirror.com/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF/resolve/main/mtp-Qwen4-35B-A3B-Q4_K_M.gguf) |
 | **Vision Projector** (`mmproj-Qwen4-35B-A3B-BF16.gguf`, optional) | `models/` | `0.84 GiB` | [Hugging Face](https://huggingface.co/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-BF16.gguf) \| [hf-mirror](https://hf-mirror.com/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-BF16.gguf) |

@@ -9,10 +9,10 @@
 ## 一、 这个项目是干什么的？（1 分钟速懂）
 
 本项目是一个**面向消费级 16GB 显卡的 Qwen4-35B-A3B 满血 Q4_K_M · 512K 全段稳速不掉速本地推理与调优基建**：
-* **底座模型（Gen 3.3 现役主力）**：去审查满血 35B MoE 模型 **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`** 的 **`Q4_K_M`**（`34.88 GiB`，中文 10 模型 Q4 总榜 #1 `73.62`、HarmBench-240 `0` 硬/`0` 软拒答、KL 仅 `0.0349`，免 LoRA）+ 12-07 独立 **`dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf`**（`1.21 GiB`，已无损去除末尾冗余维度 `1`）+ 无损 **`mmproj-Qwen4-35B-A3B-BF16.gguf`**（`0.84 GiB`）。
-* **核心架构**：主力由 **`PolyStrata v0.2.20-poly.16-rc.3`**（`bin\polystrata\strata-poly.exe` + `strata-vision.exe` + `terminal\serve\server.py`）直接监听 **`127.0.0.1:8090`**，由 [scripts/launch_polystrata.py](scripts/launch_polystrata.py) 启动：
-  1. **全局单专家槽池 + 512K 全显存 NVFP4 KV（融合 QSA v3 核）+ 异步预取直读 PLE + 全 248K 无损草稿粗筛**：在 16GB 显卡上以 `--ctx 524288 --kv nvfp4 --kv-block-cache 0 --vram-pool --vram-reserve-mib 832 --ple-direct --draft-screen --draft-cache-boost 4` + `STRATA_QWEN4_PLE_AHEAD=1` + `STRATA_PLE_CACHE_ROWS=4194304`（**务必保持 `cwd=ROOT` + 纯 ASCII 相对路径，防 Windows `DirectFile` 非 ASCII 路径 `error 3`**）把 `6,373/10,496`（60.7%）全模型 Q4 专家装入显存，参考平台 512K 实测短中代码 **`99.4–118.8 tok/s`**、中文思考 **`129.2 tok/s`**、488K 满载预填充 **`1,759 pp/s`** & 追问稳态 **`76.5–97.6 tok/s`**（跨 488K 15 项严苛智力满分）、空载内存仅 **`9.77–10.27 GiB`**（`0` 次内存压力）、余显存 **`782–910 MiB`**；
-  2. **原生 OpenAI (`/v1/chat/completions`, `/v1/responses`) + Anthropic (`/v1/messages`, 原生 Claude Code) + Web 监控 + CPU 无损视觉** + **原生思考防循环/闭合重试保护**（`reasoning_loop_recovery: "wrap"` + `reasoning_close_retry` + `degenerate_loop_guard`，默认 `--reasoning-budget 0` 不全局截断）+ **Radix 前缀复用 + 纯内存共享前缀（规避 `--kv nvfp4` 下 `POLYSES1` 读盘损坏 Bug）+ 10 GiB NVMe 异步磁盘会话缓存**；
+* **底座模型（Gen 3.6 现役主力）**：去审查满血 35B MoE 模型 **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`** 的 **`Q4_K_M`**（`34.88 GiB`，中文 10 模型 Q4 总榜 #1 `73.62`、HarmBench-240 `0` 硬/`0` 软拒答、KL 仅 `0.0349`，免 LoRA）+ 12-07 独立 **`dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf`**（`1.21 GiB`，已无损去除末尾冗余维度 `1`）+ 无损 **`mmproj-Qwen4-35B-A3B-BF16.gguf`**（`0.84 GiB`）。
+* **核心架构**：主力由官方正式版 **`PolyStrata v0.2.20-poly.16`**（`bin\polystrata\strata-poly.exe` + `strata-vision.exe` + `terminal\serve\server.py`）直接监听 **`127.0.0.1:8090`**，由 [scripts/launch_polystrata.py](scripts/launch_polystrata.py) 启动：
+  1. **全局单专家槽池 + 512K 全显存 NVFP4 KV（融合 QSA v3 核）+ 异步预取直读 PLE + 全 248K 无损草稿粗筛**：在 16GB 显卡上以 `--ctx 524288 --kv nvfp4 --kv-block-cache 0 --vram-pool --vram-reserve-mib 832 --ple-direct --draft-screen --draft-cache-boost 4 --park-checkpoints 2` + `STRATA_QWEN4_PLE_AHEAD=1` + `STRATA_PLE_CACHE_ROWS=4194304`（**务必保持 `cwd=ROOT` + 纯 ASCII 相对路径，防 Windows `DirectFile` 非 ASCII 路径 `error 3`**）把 `6,373/10,496`（60.7%）全模型 Q4 专家装入显存，参考平台 512K 实测短中代码 **`99.4–118.8 tok/s`**、中文思考 **`129.2 tok/s`**、488K 满载预填充 **`1,759 pp/s`** & 追问稳态 **`76.5–97.6 tok/s`**（跨 488K 15 项严苛智力满分）、空载内存仅 **`9.77–10.27 GiB`**（`0` 次内存压力）、余显存 **`782–910 MiB`**；
+  2. **原生 OpenAI (`/v1/chat/completions`, `/v1/responses`) + Anthropic (`/v1/messages`) + Web 监控 + 弹性 GPU 1080p 视觉**（`--vision elastic-gpu`，平时 0 显存，发图借 `1,472 MiB`，热图 `2.95s` 快 `8.1×`，闲置 `120s` 自动归还）+ **原生思考防循环/闭合重试保护**（`reasoning_loop_recovery: "wrap"` + `reasoning_close_retry` + `degenerate_loop_guard`，默认 `--reasoning-budget 0` 不全局截断）+ **Radix 前缀复用 + `--park-checkpoints 2`（省 `45.3%` 停放内存）+ 官方 `poly.16` `POLYSES1` `--shared-prefix-dir` 磁盘持久化 + 10 GiB NVMe 异步磁盘会话缓存**；
   3. 原 `llama.cpp` + `cache_proxy.py` + `FFmpeg` 完整保留作可选备用/回溯，全部三代模型演进、避坑名单与回溯步骤见 **[docs/model-evolution-archive-zh.md](docs/model-evolution-archive-zh.md)**。
 
 ### 必读项目文档地图（不要漏看！）
@@ -60,8 +60,8 @@
     * **原因**：`strata-poly.exe` 的 Windows `DirectFile` 直读器底层走 ANSI `CreateFileA`，遇到 UTF-8 非 ASCII 路径会报 `error 3` 并静默退回 `mmap`，将 14.31 GiB PLE 表拖入内存引发 `host RAM pressure` 抖动。必须由 [scripts/launch_polystrata.py](scripts/launch_polystrata.py) 以 `cwd=ROOT` 传纯 ASCII 相对路径（如 `models/dealignai-Qwen4-35B-A3B-Q4_K_M.gguf`）。
 12. **严禁把未经维度归一化的原始 `dealignai-mtp` 直接喂给 `strata-poly.exe`**
     * **原因**：上游 `dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf` 张量维度末尾带冗余 `1`（`[2048, 256, 1, 1]`），`strata-poly` 会拒载；必须经 [scripts/download_model.py](scripts/download_model.py) 内置的 `squeeze_mtp_header()` 无损去除尾部 `1`（权重区零字节改动）后再加载。
-13. **严禁在 `--kv nvfp4` 模式下盲目开启 `--shared-prefix-dir` / `--shared-prefix-disk`**
-    * **原因**：`PolyStrata v0.2.20-poly.16-rc.3` 存在 `--kv nvfp4` 下共享前缀磁盘快照 `POLYSES1` 重载损坏 Bug。[scripts/launch_polystrata.py](scripts/launch_polystrata.py) 在 `nvfp4` 下已默认保持 `--shared-prefix-mib 1024` 纯内存共享前缀而跳过 `--shared-prefix-dir`（非 `nvfp4` 如 `q8_0` 照常落盘）；未确认上游修复前勿加 `--shared-prefix-disk`。
+13. **严禁在旧版 `poly.16-rc.3` 的 `--kv nvfp4` 模式下开启 `--shared-prefix-dir`（官方正式版 `v0.2.20-poly.16` 已修复并默认启用）**
+    * **原因**：旧版 `PolyStrata v0.2.20-poly.16-rc.3` 存在 `--kv nvfp4` 下 `POLYSES1` 共享前缀磁盘快照重载损坏 Bug；官方正式版 `v0.2.20-poly.16` 已彻底修复（51.7K 重启零乱码）。[scripts/launch_polystrata.py](scripts/launch_polystrata.py) 在 `poly.16` 下已默认启用 `--shared-prefix-dir`；若回退旧版 `rc.3`，务必加上 `--no-shared-prefix-disk`。
 
 ---
 
@@ -82,7 +82,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check_system.ps1
 * **❌ 失败处理**：
   * **缺 Python**：提醒用户安装 Python 3.11+（勾选 `Add python.exe to PATH`），切勿自行盲装冲突版本。
   * **缺 Python 依赖**：运行 `python -m pip install -r requirements.txt`。
-  * **缺 `strata-poly.exe` / `terminal`**：按 [docs/DOWNLOADS.md](docs/DOWNLOADS.md) 从 `https://github.com/simplexai-labs/PolyStrata/releases`（已验证 `v0.2.20-poly.16-rc.3`）下载 Windows x64 CUDA 13 预编译包与源码包中的 `terminal/` 目录，解压到 `bin\polystrata\`。
+  * **缺 `strata-poly.exe` / `terminal`**：按 [docs/DOWNLOADS.md](docs/DOWNLOADS.md) 从 `https://github.com/simplexai-labs/PolyStrata/releases`（已验证正式版 **`v0.2.20-poly.16`**）下载 Windows x64 CUDA 13 预编译包与源码包中的 `terminal/` 目录，解压到 `bin\polystrata\`。
   * **缺模型文件**：进入 Step 2。
   * **⚠️ 若遇下载链接失效、协议受限或想换备选模型/回溯 Gen 2**：**必须立即阅读 `docs/model-evolution-archive-zh.md` 与 `docs/dependency-replacement-guide-zh.md`**（严禁踩雷已淘汰的 `heabsy` / `AtomicChat` / `OpenUncensored` / `DFlash2`）。
 

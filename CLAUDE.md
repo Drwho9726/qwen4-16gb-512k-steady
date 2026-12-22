@@ -14,7 +14,7 @@
    * **冒烟验收**：`python .\scripts\smoke_test.py --no-think --max-tokens 256`
    * **一键关闭**：`.\一键关闭服务.bat --no-pause`
 3. **绝对禁区（详见 `AGENTS.md` 第二节）**：
-   * **`PolyStrata` 必守红线**：`launch_polystrata.py` 必须以 `cwd=ROOT` 传纯 ASCII 相对路径（`models/dealignai-...`），严禁传含非 ASCII 字符的绝对路径导致 Windows `DirectFile` 报 `error 3` 退回 `mmap`；外部 `dealignai-mtp` 必须先归一化尾部冗余 `1` 维度；`--kv nvfp4` 下保持共享前缀纯内存（勿盲开 `--shared-prefix-disk` 防 `POLYSES1` 读盘损坏 Bug）；保持 `reasoning_loop_recovery: "wrap"` + `reasoning_close_retry` + `degenerate_loop_guard` 启用；
+   * **`PolyStrata` 必守红线**：`launch_polystrata.py` 必须以 `cwd=ROOT` 传纯 ASCII 相对路径（`models/dealignai-...`），严禁传含非 ASCII 字符的绝对路径导致 Windows `DirectFile` 报 `error 3` 退回 `mmap`；外部 `dealignai-mtp` 必须先归一化尾部冗余 `1` 维度；官方 `v0.2.20-poly.16` 已修复 `POLYSES1` `nvfp4` 共享前缀并默认开启（回退旧 `rc.3` 务必加 `--no-shared-prefix-disk`）；保持 `--park-checkpoints 2`、`--vision elastic-gpu` 与 `reasoning_loop_recovery: "wrap"` + `reasoning_close_retry` + `degenerate_loop_guard` 启用；
    * **备用 `llama.cpp` 红线**：禁止把 `-lm none` 改成 `-lm mmap`、禁止加 `--reasoning-budget` 或 `-C 0x5555 --poll 100`、禁止把 `-ctxcp` 改回 `32`；
    * **通用脚本红线**：禁止在 PowerShell 5.1 用 `&&`，禁止把 `.bat` 保存为 LF 或 UTF-8 BOM，禁止占用端口 `8080`。
 4. **若用户没有 AI 助手自己操作**：引导其阅读 **`docs/DOWNLOADS.md`** 与 **`docs/deployment-guide-zh.md`**，备齐文件后双击 **`一键启动服务.bat`** / **`一键关闭服务.bat`** 即可。

@@ -6,7 +6,7 @@
 
 | 组件 | 放置目录 | 用途 | 上游许可证 | 官方链接 |
 |---|---|---|---|---|
-| `PolyStrata`（`strata-poly` / `strata-vision` / `terminal/`） | `bin/polystrata/` | Gen 3.3 主力推理引擎、全局单专家显存池、512K 全显存动态 NVFP4 KV（融合 QSA v3）、异步 NVMe 直读 PLE 与服务端 | 参见上游仓库发布协议 | https://github.com/simplexai-labs/PolyStrata |
+| `PolyStrata`（`strata-poly` / `strata-vision` / `terminal/`） | `bin/polystrata/` | Gen 3.6 主力推理引擎、全局单专家显存池、512K 全显存动态 NVFP4 KV（融合 QSA v3）、异步 NVMe 直读 PLE、弹性 GPU 视觉与服务端 | 参见上游仓库发布协议 | https://github.com/simplexai-labs/PolyStrata |
 | `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`（含 `Q4_K_M`、`mtp-Q4_K_M`、`mmproj-BF16`） | `models/` | Gen 3 主力 4-bit 权重、12-07 投机解码草稿头与无损视觉投影器 | Apache-2.0（Qwen4 基座）/ 对应社区发布说明 | https://huggingface.co/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF |
 | `llama.cpp`（`llama-server` / `llama-completion`，可选备用） | `bin/llama.cpp/` | Gen 2 备用 GGUF 推理引擎、MoE 缓存与 KV 槽位存取 | MIT | https://github.com/ggml-org/llama.cpp |
 | NVIDIA CUDA Runtime（`cudart` / `cublas` DLL） | `bin/polystrata/` 或 `bin/llama.cpp/` | NVIDIA GPU 推理加速运行时 | NVIDIA 专有许可（严禁随仓库再打包） | https://developer.nvidia.com/cuda-downloads |
