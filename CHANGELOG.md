@@ -2,6 +2,19 @@
 
 所有重要变更记录在此文件。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循语义化版本。
 
+## [0.5.0] - 2026-12-23
+
+### Added
+
+- **默认模型切换为 `OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF`（`UD-Q4_K_XL`，`33.75 GiB` 双分片，Gen 3.8 / Gen 3.9）**：保留 `ukisai/Swift-Qwen4-35B-A3B` 精炼推理效率，**解决「雷霆大思考」冗长兜圈**（仅改 44 个 2D 投影张量、0 改动 40 层路由专家、30 个内置 `Q5_K` MTP 张量逐位保留）。
+- **双模型预设与隔离缓存**：`scripts/launch_polystrata.py` 新增 `MODEL_PRESETS` 与 `--model-preset swift|dealignai`（默认 `swift`，一键回退 `dealignai Q4_K_M` + 外挂 `12-07` MTP），分别使用独立 `pack_*` / `logs/polystrata_*_profile.prof` / `cache/polystrata_*` 目录，零互相污染。
+- **Gen 3.9 / Gen 3.10 MTP 与 Leviathan 精确无损拒绝采样**：默认启用 `--snap-dtype bf16`（`Top-1 = 100.0%`）、`--vram-reserve-mib 896`（有效余量 `976 MiB`）、`STRATA_PLE_THREADS=8`、`STRATA_POLY_MTP_CUM_SCALE=0.70`（`256 tok` 从 `86.3` 提至 **`92.8–96.9 tok/s`，`+12.3%`**）以及 **`--leviathan --stochastic-mtp --draw-temp 1.2`**（新增 `--leviathan auto|on|off`、`--no-stochastic-mtp`、`--draw-temp`；`512 tok` 实测最高 **`104.3 tok/s`**，接受率 `333/485 = 68.7%`）。
+- **完整下载清单校验**：`docs/DOWNLOADS.md` 补充 `Swift UD-Q4_K_XL` 双分片与 `mmproj-BF16` 官方/镜像直链及精确 SHA256。
+
+### Changed
+
+- 同步更新 `一键启动服务.bat`、`scripts/check_system.ps1`（移除本机硬编码 Python 路径，保持仓库卫生测试通过）、`README.md`、`README_EN.md` 与单元测试 `tests/test_polystrata_and_downloader.py`。
+
 ## [0.4.0] - 2026-12-22
 
 ### Added

@@ -2,7 +2,7 @@
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
-面向消费级单张 **16GB NVIDIA 显卡**（Windows 原生 CUDA 13 + 32GB 内存 + NVMe SSD）的 **Qwen4-35B-A3B 满血 Q4_K_M · 512K 全段稳速不掉速本地推理方案**——短中对话 **`99–129 tok/s`**、488K 满载末端依然 **`76.5–97.6 tok/s`**（跨 488K 严苛智力测试 `15/15` 满分、空载内存仅 **`9.8 GiB`**、全程 `0` 次内存压力），并附 **AMD RX 9000（RDNA 4）** 与 **NVIDIA RTX 50（Blackwell）** 专属优化延伸指南。
+面向消费级单张 **16GB NVIDIA 显卡**（RTX 40 系列 `sm_89` 通用，Windows 原生 CUDA 13 + 24GB 内存稳妥 / 参考 32GB + NVMe SSD）的 **Qwen4-35B-A3B Swift Heretic `UD-Q4_K_XL` · 512K 全段稳速本地推理方案**——**彻底解决「雷霆大思考」冗长兜圈**（保留精炼推理效率、0 改动 40 层路由专家）、`dealignai Q4_K_M` 仍通过 `--model-preset dealignai` 保留备份，短对话 **`92.8–96.9 tok/s`**（`Swift` `CUM_SCALE=0.70`）/ `dealignai` 历史基线最高 **`133.7 tok/s`**，**512K 全显存动态 `NVFP4` KV**，并附 **AMD RX 9000（RDNA 4）** 与 **NVIDIA RTX 50（Blackwell）** 专属优化延伸指南。
 
 [English README](README_EN.md) | [外部大模型与引擎下载清单](docs/DOWNLOADS.md) | [AI 助手必读 SOP (AGENTS.md)](AGENTS.md) | [人类零基础部署指南](docs/deployment-guide-zh.md) | [演进与避坑归档](docs/model-evolution-archive-zh.md) | [RX 9000 调优](docs/amd-rx9000-tuning-guide-zh.md) | [RTX 50 调优](docs/nvidia-rtx50-tuning-guide-zh.md) | [范围与隐私说明](docs/SCOPE.md)
 
@@ -14,9 +14,16 @@
 
 ---
 
-## 一、 核心能力与全段稳速实绩（Gen 3.6 现役主力，参考硬件实测）
+## 一、 核心能力与现役实测（Gen 3.9 · `Swift UD-Q4_K_XL`，参考硬件实测）
 
-> **实测口径说明**：下列吞吐、显存、内存与智力数据均采集于参考消费级桌面平台（Windows 11 Pro 64-bit / NVIDIA RTX 4060 Ti 16GB Ada `sm_89` `288 GB/s` PCIe 4.0 x8 / AMD Ryzen 7 9700X 8C16T / 32 GB DDR5-6000 / NVMe SSD），运行官方正式版 **`PolyStrata v0.2.20-poly.16`** + **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`（`Q4_K_M` + 12-07 `mtp-Q4_K_M` + `mmproj-BF16`）**。三代演进与避坑黑名单见 [docs/model-evolution-archive-zh.md](docs/model-evolution-archive-zh.md)，`200K / 256K / 384K / 512K / 1M` 全量压测账本见 [docs/hardware-tuning-report-zh.md](docs/hardware-tuning-report-zh.md)。
+> **最新升级摘要（`v0.5.0` / Gen 3.10，2026-12-23）**：主力底座切换为 **`OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF`（`UD-Q4_K_XL`，`33.75 GiB` 双分片，内置 `Q5_K` MTP）**：
+> * **解决「雷霆大思考」**：基于 `ukisai/Swift-Qwen4-35B-A3B`（仅改 44 个 2D 投影张量、**0 改动全部 40 层路由专家**、30 个内置 MTP 张量逐位保留），延续精炼高效的思考链，告别冗长兜圈，MMLU 仅 `-0.25 pt`（`p = 0.126` 统计无显著差异）、WebUI 拒答 `207/208 → 3/208`。
+> * **Gen 3.8 → Gen 3.9 → Gen 3.10 调优实测**（`PolyStrata v0.2.20-poly.16` + RTX 4060 Ti 16GB）：
+>   * 新增 `q8_planes` 原位重排（250 个 `Q8_0` 稠密张量，`0 MiB` 额外显存）、`--snap-dtype bf16`（`Top-1 = 100.0%`）、`--vram-reserve-mib 896`（有效余量 `976 MiB`）、`STRATA_PLE_THREADS=8`（匹配物理核避免 32 线程争用）、**`STRATA_POLY_MTP_CUM_SCALE=0.70`**（`MTP window 8`，阈值 `0.43 → 0.30`）以及 **`--leviathan --stochastic-mtp --draw-temp 1.2`**（数学精确无损拒绝采样）。
+>   * **实测吞吐**：冷启加载 **`21.4–21.7 s`**，`5,642–5,643 / 10,496` 路由专家常驻显存（`11.0 GiB`）、`5,503` 专家锁页内存（`10.8 GiB`）；Gen 3.9 `256 tok` **`92.8–96.9 tok/s`（`+12.3%`）**；Gen 3.10 Leviathan `512 tok` 实测最高 **`104.3 tok/s`**（草稿接受 **`333 / 485 = 68.7%`**），区间 `86.6–104.3 tok/s`；`6.8K` / `7.6K` 长提示词生成 **`75.3 / 70.1 tok/s`**。
+>   * **一键回退备份**：`dealignai Q4_K_M` 仍完整保留，启动传 `--model-preset dealignai` 即可切回（见下方 Gen 3.6 历史对照账本）。
+
+> **历史基线口径说明（Gen 3.6 · `dealignai Q4_K_M`）**：下列 `0K–488K` 全段稳速表采集于参考桌面平台（Windows 11 Pro / RTX 4060 Ti 16GB Ada `sm_89` `288 GB/s` / Ryzen 7 9700X / 32 GB DDR5-6000 / NVMe SSD）运行 **`PolyStrata v0.2.20-poly.16`** + **`dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF`（`Q4_K_M` + 12-07 `mtp-Q4_K_M` + `mmproj-BF16`）**。三代演进见 [docs/model-evolution-archive-zh.md](docs/model-evolution-archive-zh.md)，全量压测账本见 [docs/hardware-tuning-report-zh.md](docs/hardware-tuning-report-zh.md)。
 
 | 上下文深度 | Prefill 速度 | Decode / 追问稳态速度 | 进程内存 (RSS) & 内存压力 | 严苛长上下文智力核验 |
 | :---: | :---: | :---: | :---: | :---: |

@@ -16,7 +16,21 @@
 
 ---
 
-## 一、 Gen 3 现役主力必需文件（`PolyStrata` + `dealignai Q4_K_M`）
+## 零、 Gen 3.9 现役默认主模型：`OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF`（放 `models/swift/`，`33.75 GiB` 双分片）
+
+> **为什么切换为默认主力（`v0.5.0`）**：基于 `ukisai/Swift-Qwen4-35B-A3B`（仅修改 44 个 2D 投影张量、**0 改动全部 40 层路由专家**、内置 30 个 `Q5_K` MTP 张量逐位保留），**解决「雷霆大思考」冗长兜圈问题**，WebUI 拒答率 `207/208 → 3/208`，MMLU 仅 `-0.25 pt`（无统计显著损失）。`llama.cpp` / `PolyStrata` 启动时只需指向 `-00001-of-00002.gguf`，引擎自动加载第二分片。
+
+仓库主页：[Hugging Face](https://huggingface.co/OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF) | [国内镜像 hf-mirror](https://hf-mirror.com/OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF)
+
+| 作用 | 必须保存的本地文件名（`models/swift/` 下） | 大小 | 精确 SHA256 | 直接下载链接（官方 / 镜像） |
+| :--- | :--- | :---: | :--- | :--- |
+| **主分片 1/2（必需）** | `Swift-Qwen4-35B-A3B-Uncensored-Heretic-UD-Q4_K_XL-00001-of-00002.gguf` | `23.02 GiB`<br>(`24,719,106,144` B) | `0b027aaa6adf3c015488d9199819711db9c1d7cc72dd400d848fcf10c11ac6d6` | [HF 直链](https://huggingface.co/OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF/resolve/main/Swift-Qwen4-35B-A3B-Uncensored-Heretic-UD-Q4_K_XL-00001-of-00002.gguf) \| [hf-mirror](https://hf-mirror.com/OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF/resolve/main/Swift-Qwen4-35B-A3B-Uncensored-Heretic-UD-Q4_K_XL-00001-of-00002.gguf) |
+| **分片 2/2（共享 n-gram 表，必需）** | `Swift-Qwen4-35B-A3B-Uncensored-Heretic-UD-Q4_K_XL-00002-of-00002.gguf` | `10.73 GiB`<br>(`11,520,258,240` B) | `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4` | [HF 直链](https://huggingface.co/OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF/resolve/main/Swift-Qwen4-35B-A3B-Uncensored-Heretic-UD-Q4_K_XL-00002-of-00002.gguf) \| [hf-mirror](https://hf-mirror.com/OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF/resolve/main/Swift-Qwen4-35B-A3B-Uncensored-Heretic-UD-Q4_K_XL-00002-of-00002.gguf) |
+| **无损视觉投影器（放 `models/`，可选）** | `mmproj-Qwen4-35B-A3B-BF16.gguf` | `0.84 GiB`<br>(`902,822,144` B) | `db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e` | [HF 直链](https://huggingface.co/OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-BF16.gguf) \| [hf-mirror](https://hf-mirror.com/OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-BF16.gguf) |
+
+---
+
+## 一、 备份模型与引擎：`PolyStrata` + `dealignai Q4_K_M`（`--model-preset dealignai`）
 
 ### 1. 主力推理引擎：`PolyStrata`（放 `bin/polystrata/`）
 

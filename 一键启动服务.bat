@@ -19,7 +19,7 @@ goto parse_args
 
 :args_done
 echo ====================================================================
-echo   Qwen4-35B-A3B DealignAI Q4_K_M - 一键启动 (PolyStrata / 512K / NVFP4 KV / 多模态)
+echo   Qwen4-35B-A3B Swift Heretic UD-Q4_K_XL - 一键启动 (PolyStrata / 512K / NVFP4 KV / 多模态)
 echo ====================================================================
 
 set "PY_EXE="
@@ -53,20 +53,20 @@ if not exist "%ROOT%bin\polystrata\strata-poly.exe" (
     exit /b 1
 )
 
-if not exist "%ROOT%models\dealignai-Qwen4-35B-A3B-Q4_K_M.gguf" (
-    echo [错误] 缺少主模型文件: %ROOT%models\dealignai-Qwen4-35B-A3B-Q4_K_M.gguf
-    echo        请先运行 python scripts\download_model.py 下载 dealignai Q4_K_M 模型（直链与校验见 docs\DOWNLOADS.md）。
+if not exist "%ROOT%models\swift\Swift-Qwen4-35B-A3B-Uncensored-Heretic-UD-Q4_K_XL-00001-of-00002.gguf" (
+    echo [错误] 缺少主模型文件: %ROOT%models\swift\Swift-Qwen4-35B-A3B-Uncensored-Heretic-UD-Q4_K_XL-00001-of-00002.gguf
+    echo        请参考 docs\DOWNLOADS.md，确认 OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF UD-Q4_K_XL 双分片已放入 models\swift\。
     if "%NO_PAUSE%"=="0" pause
     exit /b 1
 )
 
 if not exist "%ROOT%logs" mkdir "%ROOT%logs"
 
-echo [2/3] 正在后台启动 PolyStrata 全局专家槽引擎 (Q4_K_M + 512K 全显存 NVFP4 KV + 异步 PLE 预取)...
+echo [2/3] 正在后台启动 PolyStrata 全局专家槽引擎 (Swift UD-Q4_K_XL + 512K 全显存 NVFP4 KV + 无损 MTP 调优)...
 set "PYTHONIOENCODING=utf-8"
-start "Qwen4-35B-A3B PolyStrata Q4_K_M (端口 8090)" /min "%PY_EXE%" -u "%ROOT%scripts\launch_polystrata.py" %EXTRA_ARGS%
+start "Qwen4-35B-A3B Swift PolyStrata (端口 8090)" /min "%PY_EXE%" -u "%ROOT%scripts\launch_polystrata.py" %EXTRA_ARGS%
 
-echo [3/3] 正在等待 Q4_K_M 模型与热点专家加载到显卡（约 20~35 秒，请勿关闭）...
+echo [3/3] 正在等待 Swift UD-Q4_K_XL 模型与热点专家加载到显卡（约 20~35 秒，请勿关闭）...
 "%PY_EXE%" "%ROOT%scripts\wait_health.py" --timeout 180
 if errorlevel 1 (
     if "%NO_PAUSE%"=="0" pause

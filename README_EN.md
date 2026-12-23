@@ -2,13 +2,20 @@
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
-Single-16GB consumer GPU deployment & tuning stack for **Qwen4-35B-A3B Q4_K_M** that sustains **steady, non-throttling throughput across a full 512K (`524,288`) context window** on Windows native CUDA 13 + 32 GB RAM + NVMe SSD — achieving **`99–129 tok/s`** at short/mid contexts, **`76.5–97.6 tok/s`** at **488K filled context** (`1,759 pp/s` prefill, **`15/15`** strict long-context reasoning score), **`9.8 GiB`** idle RSS with **zero host RAM pressure**, plus dedicated extension guides for **AMD RX 9000 (RDNA 4)** and **NVIDIA RTX 50 (Blackwell)** GPUs.
+Single-16GB consumer GPU deployment & tuning stack for **Qwen4-35B-A3B Swift Heretic `UD-Q4_K_XL`** (with `--model-preset dealignai` fallback) across a full **512K (`524,288`) context window** on Windows native CUDA 13 + 24GB safe / 32GB recommended RAM + NVMe SSD — **solving runaway overthinking** with Swift's concise reasoning efficiency (0 of 40 routed experts modified), **`92.8–96.9 tok/s`** tuned short-chat (`CUM_SCALE=0.70`, **+12.3%** over Gen 3.8), plus RTX 40-series (`sm_89`) compatibility and dedicated **AMD RX 9000 (RDNA 4)** / **NVIDIA RTX 50 (Blackwell)** tuning guides.
 
 [中文文档 (README.md)](README.md) | [External Downloads & Checksums](docs/DOWNLOADS.md) | [Agent SOP (AGENTS.md)](AGENTS.md) | [AMD RX 9000 Guide](docs/amd-rx9000-tuning-guide-zh.md) | [NVIDIA RTX 50 Guide](docs/nvidia-rtx50-tuning-guide-zh.md) | [Scope & Privacy](docs/SCOPE.md) | [Third-Party Notices](NOTICE.md)
 
 ---
 
-## Sustained 512K Benchmark Highlights (Gen 3.6 Active Stack)
+## Active Release Highlights (`v0.5.0` / Gen 3.10 · `Swift UD-Q4_K_XL` + Leviathan)
+
+> **What's New (2026-12-23):** Default model switched to **`OS-Software/Swift-Qwen4-35B-A3B-Uncensored-Heretic-GGUF` (`UD-Q4_K_XL`, `33.75 GiB` dual shard, built-in `Q5_K` MTP)** — **fixes verbose overthinking loops** while preserving **0 of 40 routed experts**, keeping MMLU within `-0.25 pt` (`p = 0.126`), and reducing WebUI refusals (`207/208 → 3/208`).
+> * Tuned defaults in `scripts/launch_polystrata.py`: in-place `q8_planes` repack (250 dense `Q8_0` tensors, `0 MiB` extra VRAM), `--snap-dtype bf16` (`Top-1 = 100.0%`), `--vram-reserve-mib 896` (`976 MiB` effective reserve), `STRATA_PLE_THREADS=8`, **`STRATA_POLY_MTP_CUM_SCALE=0.70`**, and **`--leviathan --stochastic-mtp --draw-temp 1.2`** (exact lossless rejection sampling for `temperature > 0`).
+> * Measured on RTX 4060 Ti 16GB: cold load **`21.4–21.7 s`**, `5,642–5,643 / 10,496` experts in VRAM (`11.0 GiB`), Gen 3.9 `256 tok` **`92.8–96.9 tok/s` (`+12.3%`)**, Gen 3.10 Leviathan `512 tok` **`86.6–104.3 tok/s`** (`333/485 = 68.7%` draft accept at `104.3 tok/s`), `6.8K/7.6K` prompt gen **`75.3 / 70.1 tok/s`**.
+> * One-flag backup: pass `--model-preset dealignai` to roll back to `dealignai Q4_K_M` + external 12-07 MTP (historical Gen 3.6 `0K–488K` ledger retained below).
+
+## Sustained 512K Benchmark Highlights (Gen 3.6 `dealignai` Reference Baseline)
 
 > **Reference consumer desktop:** Windows 11 Pro 64-bit, NVIDIA RTX 4060 Ti 16GB (Ada `sm_89`, `288 GB/s`, PCIe 4.0 x8), AMD Ryzen 7 9700X (8C/16T), 32 GB DDR5-6000, NVMe SSD, running official **`PolyStrata v0.2.20-poly.16`** with `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF` (`Q4_K_M` + 12-07 `mtp-Q4_K_M` + `mmproj-BF16`). Full evolution history, avoidance list, and `200K / 256K / 384K / 512K / 1M` A/B logs are in [docs/model-evolution-archive-zh.md](docs/model-evolution-archive-zh.md) and [docs/hardware-tuning-report-zh.md](docs/hardware-tuning-report-zh.md).
 

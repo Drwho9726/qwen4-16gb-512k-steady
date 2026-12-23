@@ -65,12 +65,11 @@ def _read_gguf_descriptors_and_payload(data: bytes) -> tuple[list[tuple[bytes, l
     return tensors, data[data_off:]
 
 
-def test_polystrata_default_gen36_512k_nvfp4_and_ascii_relative_paths() -> None:
+def test_polystrata_default_gen39_swift_512k_nvfp4_and_ascii_relative_paths() -> None:
     args = lp.build_engine_args()
     path_flags = {
         "--model",
         "--expert-profile",
-        "--draft-model",
         "--conversation-cache-disk-dir",
         "--shared-prefix-dir",
     }
@@ -83,30 +82,55 @@ def test_polystrata_default_gen36_512k_nvfp4_and_ascii_relative_paths() -> None:
             assert ":" not in val, f"Drive letter colon found in relative path for {tok}: {val!r}"
             assert not val.startswith(("/", "\\")), f"Absolute path passed for {tok}: {val!r}"
     assert seen_flags == path_flags
+    assert "swift/" in args[args.index("--model") + 1]
+    assert "--draft-model" not in args  # built-in Q5_K MTP
+    assert "--draft-cache-boost" not in args  # default 1.0
+    assert args[args.index("--snap-dtype") + 1] == "bf16"
     assert args[args.index("--shared-prefix-mib") + 1] == "1024"
     assert args[args.index("--park-checkpoints") + 1] == "2"
     assert args[args.index("--max-context") + 1] == "524288"
     assert args[args.index("--kv") + 1] == "nvfp4"
-    assert args[args.index("--vram-reserve-mib") + 1] == "832"
+    assert args[args.index("--vram-reserve-mib") + 1] == "896"
     assert "--kv-block-cache" not in args
     assert "--ple-direct" in args
     assert "--draft-screen" in args
+    assert "--leviathan" in args
+    assert "--stochastic-mtp" in args
+    assert args[args.index("--draw-temp") + 1] == "1.2"
     assert "--draft-vocab-file" not in args
-    assert args[args.index("--draft-cache-boost") + 1] == "4"
     assert "--radix-prefix" in args
     assert "--batch" not in args
 
 
-def test_polystrata_lossless_q8_block_cache_and_vocab_mode() -> None:
+def test_polystrata_leviathan_overrides() -> None:
+    args_off = lp.build_engine_args(leviathan="off")
+    assert "--leviathan" not in args_off
+    assert "--stochastic-mtp" not in args_off
+    assert "--draw-temp" not in args_off
+
+    args_onehot = lp.build_engine_args(leviathan="on", no_stochastic_mtp=True, draw_temp=0.8)
+    assert "--leviathan" in args_onehot
+    assert "--no-stochastic-mtp" in args_onehot
+    assert "--stochastic-mtp" not in args_onehot
+    assert args_onehot[args_onehot.index("--draw-temp") + 1] == "0.8"
+
+
+def test_polystrata_dealignai_backup_preset_and_q8_block_cache() -> None:
     args = lp.build_engine_args(
+        model_preset="dealignai",
         ctx=262144,
         kv="q8_0",
         kv_block_cache=4096,
         vram_reserve_mib=832,
+        snap_dtype="f32",
         draft_mode="vocab",
         draft_cache_boost=4.0,
         has_draft_vocab=True,
     )
+    assert args[args.index("--model") + 1] == "models/dealignai-Qwen4-35B-A3B-Q4_K_M.gguf"
+    assert "--draft-model" in args
+    assert args[args.index("--draft-cache-boost") + 1] == "4"
+    assert "--snap-dtype" not in args
     assert args[args.index("--kv") + 1] == "q8_0"
     assert args[args.index("--kv-block-cache") + 1] == "4096"
     assert "--draft-vocab-file" in args
@@ -132,7 +156,7 @@ def test_polystrata_engine_args_short_ctx_and_parallel_and_no_mtp() -> None:
 
 
 def test_polystrata_draft_mode_none_keeps_draft_model_without_screen_or_vocab() -> None:
-    args = lp.build_engine_args(has_mtp=True, draft_mode="none", draft_cache_boost=1.0)
+    args = lp.build_engine_args(model_preset="dealignai", has_mtp=True, draft_mode="none", draft_cache_boost=1.0)
     assert "--draft-model" in args
     assert "--draft-screen" not in args
     assert "--draft-vocab-file" not in args
@@ -151,6 +175,8 @@ def test_polystrata_launch_env_sets_and_clears_ple_ahead() -> None:
     assert env_on["STRATA_RAM_KEEP_GIB"] == "4"
     assert env_on["STRATA_QWEN4_PLE_AHEAD"] == "1"
     assert env_on["STRATA_PLE_CACHE_ROWS"] == "4194304"
+    assert env_on["STRATA_PLE_THREADS"] == "8"
+    assert env_on["STRATA_POLY_MTP_CUM_SCALE"] == "0.7"
 
     env_no_ahead = lp.build_launch_env(
         env_on,

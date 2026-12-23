@@ -37,12 +37,12 @@ if ($freeRam -lt 12) {
     Write-Warning "Free RAM is below 12 GiB! Close heavy browser tabs/apps for best Q4_K_M headroom."
 }
 
-Write-Host "`n=== 3. Active Production Runtime (PolyStrata + dealignai Q4_K_M) ===" -ForegroundColor Cyan
+Write-Host "`n=== 3. Active Production Runtime (PolyStrata + Swift Heretic UD-Q4_K_XL) ===" -ForegroundColor Cyan
 $items = @(
     @("strata-poly.exe        ", (Join-Path $Root "bin\polystrata\strata-poly.exe")),
     @("strata-vision.exe      ", (Join-Path $Root "bin\polystrata\strata-vision.exe")),
-    @("dealignai-Q4_K_M.gguf  ", (Join-Path $Root "models\dealignai-Qwen4-35B-A3B-Q4_K_M.gguf")),
-    @("dealignai-mtp-Q4.gguf  ", (Join-Path $Root "models\dealignai-mtp-Qwen4-35B-A3B-Q4_K_M.gguf")),
+    @("Swift-UD-Q4_K_XL-1.gguf", (Join-Path $Root "models\swift\Swift-Qwen4-35B-A3B-Uncensored-Heretic-UD-Q4_K_XL-00001-of-00002.gguf")),
+    @("Swift-UD-Q4_K_XL-2.gguf", (Join-Path $Root "models\swift\Swift-Qwen4-35B-A3B-Uncensored-Heretic-UD-Q4_K_XL-00002-of-00002.gguf")),
     @("mmproj-BF16.gguf       ", (Join-Path $Root "models\mmproj-Qwen4-35B-A3B-BF16.gguf")),
     @("llama-server (backup)  ", (Join-Path $Root "bin\llama.cpp\llama-server.exe")),
     @("ffmpeg (optional)      ", (Join-Path $Root "bin\ffmpeg\ffmpeg.exe"))
